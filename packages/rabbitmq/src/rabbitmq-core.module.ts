@@ -110,10 +110,6 @@ export class RabbitmqCoreModule
     } as DynamicModule;
   }
 
-  /**
-   *
-   * @constructor
-   */
   constructor(
     @Inject(CLIENT_TOKEN)
     protected client: RmqClient,

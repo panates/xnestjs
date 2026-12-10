@@ -137,10 +137,6 @@ export class RedisCoreModule
     return client;
   }
 
-  /**
-   *
-   * @constructor
-   */
   constructor(
     @Inject(CLIENT_TOKEN) protected client: RedisClient,
     @Inject(IOREDIS_CONNECTION_OPTIONS)

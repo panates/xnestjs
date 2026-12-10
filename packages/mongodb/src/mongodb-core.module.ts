@@ -128,10 +128,6 @@ export class MongodbCoreModule
     } as DynamicModule;
   }
 
-  /**
-   *
-   * @constructor
-   */
   constructor(
     @Inject(CLIENT_TOKEN)
     protected client: MongoClient,

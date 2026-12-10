@@ -103,10 +103,6 @@ export class RedisessCoreModule implements OnApplicationShutdown {
     } as DynamicModule;
   }
 
-  /**
-   *
-   * @constructor
-   */
   constructor(
     @Inject(CLIENT_TOKEN)
     private readonly sessionManager: SessionManager,

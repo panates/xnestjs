@@ -130,10 +130,6 @@ export class ElasticsearchCoreModule
     } as DynamicModule;
   }
 
-  /**
-   *
-   * @constructor
-   */
   constructor(
     @Inject(CLIENT_TOKEN)
     protected client: ElasticsearchService,
