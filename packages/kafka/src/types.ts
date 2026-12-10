@@ -3,11 +3,9 @@ import type {
   LoggerService,
   ModuleMetadata,
 } from '@nestjs/common';
-import type { ConsumerConfig } from '@nestjs/microservices/external/kafka.interface.js';
-import type { KafkaConfig } from 'kafkajs';
-import type { StrictOmit } from 'ts-gems';
+import type { ConsumerConfig, KafkaConfig } from 'kafkajs';
 
-export interface KafkaConnectionOptions extends StrictOmit<
+export interface KafkaConnectionOptions extends Omit<
   KafkaConfig,
   'logLevel' | 'logCreator'
 > {

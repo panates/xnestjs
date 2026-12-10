@@ -28,7 +28,6 @@ NestJS extension libraries, published to npm under the `@xnestjs` scope. A flat 
 ## Rules and traps
 
 - `@nestjs/common` and `@nestjs/core` are peer dependencies with a range over several majors (`>=10 <=12`). Do not use an API that only the newest major has without widening the tests.
-- `@xnestjs/kafka` imports types from `@nestjs/microservices`, which is only a dev dependency.
 
 ## Handoff
 
