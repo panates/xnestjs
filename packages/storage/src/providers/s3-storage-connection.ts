@@ -91,7 +91,7 @@ export class S3StorageConnection extends StorageConnection {
     objectName: string,
     options?: GetObjectSignedUrlOptions,
   ): Promise<string> {
-    const expires = options?.expires || 5 * 60 * 60; // 5 minutes
+    const expires = options?.expires || 5 * 60; // 5 minutes, in seconds
     return this._client.presignedGetObject(bucketName, objectName, expires);
   }
 }

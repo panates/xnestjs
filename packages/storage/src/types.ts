@@ -62,6 +62,7 @@ export interface PutObjectOptions {
 }
 
 export interface SignedUrlOptions {
+  /** How long the link stays valid, in seconds. 300 (5 minutes) by default. */
   expires?: number;
 }
 

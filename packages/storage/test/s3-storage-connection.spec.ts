@@ -115,6 +115,15 @@ describe('S3StorageConnection', () => {
     ]);
   });
 
+  it('signs a download link for 5 minutes by default', async () => {
+    const { connection, calls } = createConnection();
+    await connection.presignedGetObject('bucket', 'a.txt');
+    expect(calls[0]).toStrictEqual([
+      'presignedGetObject',
+      ['bucket', 'a.txt', 300],
+    ]);
+  });
+
   it('gives a bucket that calls the connection with its name', async () => {
     const { connection, calls } = createConnection({ size: 1, metaData: {} });
     const bucket = connection.getBucket('photos');
