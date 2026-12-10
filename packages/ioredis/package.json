@@ -1,6 +1,7 @@
 {
   "name": "@xnestjs/ioredis",
   "version": "1.15.0",
+  "private": true,
   "description": "NestJS extension library for ioredis",
   "author": "Panates",
   "contributors": [
@@ -11,20 +12,7 @@
   ],
   "license": "MIT",
   "scripts": {
-    "compile": "tsc --noEmit",
-    "prebuild": "npm run check && npm run lint && npm run clean",
-    "build": "tsc -b tsconfig-build.json",
-    "postbuild": "node ../../support/postbuild.cjs",
-    "lint": "eslint . --max-warnings=0",
-    "lint:fix": "eslint . --max-warnings=0 --fix",
-    "format": "prettier . --write --log-level=warn",
-    "check": "dpdm -T --no-warning --no-tree ./src/index.ts",
-    "test": "mocha",
-    "clean": "npm run clean:src && npm run clean:test && npm run clean:build && npm run clean:cover",
-    "clean:src": "ts-cleanup -s src --all",
-    "clean:test": "ts-cleanup -s test --all",
-    "clean:build": "rimraf build *.tsbuildinfo",
-    "clean:cover": "rimraf coverage"
+    "test": "mocha"
   },
   "dependencies": {
     "@jsopen/objects": "^2.3.0",
@@ -40,8 +28,9 @@
   },
   "devDependencies": {
     "@nestjs/testing": "^12.0.1",
-    "ioredis": "^5.11.1",
     "expect": "^30.4.1",
+    "ioredis": "^5.11.1",
+    "redis-semaphore": "^5.8.0",
     "ts-gems": "^3.12.0"
   },
   "type": "module",
@@ -58,7 +47,8 @@
     "node": ">=22"
   },
   "repository": {
-    "registry": "https://github.com/panates/xnestjs.git",
+    "type": "git",
+    "url": "git+https://github.com/panates/xnestjs.git",
     "directory": "packages/ioredis"
   },
   "keywords": [
