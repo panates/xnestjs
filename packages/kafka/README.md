@@ -2,6 +2,11 @@
 
 NestJS extension library for Apache Kafka
 
+[![NPM Version][npm-image]][npm-url]
+[![NPM Downloads][downloads-image]][downloads-url]
+[![CI Tests][ci-test-image]][ci-test-url]
+[![Test Coverage][coveralls-image]][coveralls-url]
+
 ## Install
 
 ```sh
@@ -103,3 +108,12 @@ The environment variables are available when KAFKA_SASL is `aws`
 | AWS_SESSION_TOKEN     | String  |         |             |
 
 <!--- END env --->
+
+[npm-image]: https://img.shields.io/npm/v/@xnestjs/kafka
+[npm-url]: https://npmjs.org/package/@xnestjs/kafka
+[downloads-image]: https://img.shields.io/npm/dm/@xnestjs/kafka.svg
+[downloads-url]: https://npmjs.org/package/@xnestjs/kafka
+[ci-test-image]: https://github.com/panates/xnestjs/actions/workflows/test.yml/badge.svg
+[ci-test-url]: https://github.com/panates/xnestjs/actions/workflows/test.yml
+[coveralls-image]: https://img.shields.io/coveralls/panates/xnestjs/main.svg
+[coveralls-url]: https://coveralls.io/r/panates/xnestjs

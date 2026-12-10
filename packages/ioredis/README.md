@@ -2,6 +2,11 @@
 
 NestJS extension library for ioredis
 
+[![NPM Version][npm-image]][npm-url]
+[![NPM Downloads][downloads-image]][downloads-url]
+[![CI Tests][ci-test-image]][ci-test-url]
+[![Test Coverage][coveralls-image]][coveralls-url]
+
 ## Install
 
 ```sh
@@ -140,3 +145,12 @@ The following environment variables apply to the standalone connection.
 | REDIS_MAX_RETRIES_PER_REQUEST | Number  |         | Defines max retries per request value                                                                                             |
 
 <!--- END env --->
+
+[npm-image]: https://img.shields.io/npm/v/@xnestjs/ioredis
+[npm-url]: https://npmjs.org/package/@xnestjs/ioredis
+[downloads-image]: https://img.shields.io/npm/dm/@xnestjs/ioredis.svg
+[downloads-url]: https://npmjs.org/package/@xnestjs/ioredis
+[ci-test-image]: https://github.com/panates/xnestjs/actions/workflows/test.yml/badge.svg
+[ci-test-url]: https://github.com/panates/xnestjs/actions/workflows/test.yml
+[coveralls-image]: https://img.shields.io/coveralls/panates/xnestjs/main.svg
+[coveralls-url]: https://coveralls.io/r/panates/xnestjs

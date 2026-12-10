@@ -2,6 +2,11 @@
 
 NestJS extension library for Storage solutions (S3,GS)
 
+[![NPM Version][npm-image]][npm-url]
+[![NPM Downloads][downloads-image]][downloads-url]
+[![CI Tests][ci-test-image]][ci-test-url]
+[![Test Coverage][coveralls-image]][coveralls-url]
+
 ## Install
 
 ```sh
@@ -91,3 +96,12 @@ All environment variables starts with prefix (STORAGE\_). This can be configured
 | STORAGE_S3_ACC_ENDPOINT  | String  |         |                 |
 
 <!--- END env --->
+
+[npm-image]: https://img.shields.io/npm/v/@xnestjs/storage
+[npm-url]: https://npmjs.org/package/@xnestjs/storage
+[downloads-image]: https://img.shields.io/npm/dm/@xnestjs/storage.svg
+[downloads-url]: https://npmjs.org/package/@xnestjs/storage
+[ci-test-image]: https://github.com/panates/xnestjs/actions/workflows/test.yml/badge.svg
+[ci-test-url]: https://github.com/panates/xnestjs/actions/workflows/test.yml
+[coveralls-image]: https://img.shields.io/coveralls/panates/xnestjs/main.svg
+[coveralls-url]: https://coveralls.io/r/panates/xnestjs
