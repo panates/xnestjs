@@ -86,7 +86,7 @@ All environment variables starts with prefix (STORAGE\_). This can be configured
 | Environment Variable     | Type    | Default | Description     |
 | ------------------------ | ------- | ------- | --------------- |
 | STORAGE_S3_ENDPOINT      | String  |         | S3 Endpoint URL |
-| STORAGE_S3_SECRET_KEY    | String  |         |                 |
+| STORAGE_S3_ACCESS_KEY    | String  |         |                 |
 | STORAGE_S3_SSL           | Boolean |         |                 |
 | STORAGE_S3_PORT          | Number  |         |                 |
 | STORAGE_S3_SESSION_TOKEN | String  |         |                 |
