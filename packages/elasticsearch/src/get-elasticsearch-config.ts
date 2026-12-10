@@ -12,12 +12,12 @@ export function getElasticsearchConfig(
   options.node = options.node || env[prefix + 'NODE'];
   if (options.node) {
     if (typeof options.node === 'string' && options.node.includes(','))
-      options.node.split(/\s*,\s*/);
+      options.node = options.node.split(/\s*,\s*/);
   } else {
     options.nodes = options.nodes || env[prefix + 'NODES'];
     if (options.nodes) {
       if (typeof options.nodes === 'string' && options.nodes.includes(','))
-        options.nodes.split(/\s*,\s*/);
+        options.nodes = options.nodes.split(/\s*,\s*/);
     }
   }
   if (!(options.node || options.nodes)) options.node = 'http://localhost:9200';
@@ -55,16 +55,9 @@ export function getElasticsearchConfig(
         bearer: env[prefix + 'AUTH_BEARER']!,
       };
     } else if (env[prefix + 'AUTH_API_KEY']) {
-      if (env[prefix + 'API_KEY_ID'])
-        options.auth = {
-          apiKey: {
-            id: env[prefix + 'API_KEY_ID']!,
-            api_key: env[prefix + 'API_KEY']!,
-          },
-        };
-      options.auth = {
-        apiKey: env[prefix + 'API_KEY']!,
-      };
+      const apiKey = env[prefix + 'AUTH_API_KEY']!;
+      const id = env[prefix + 'API_KEY_ID'];
+      options.auth = id ? { apiKey: { id, api_key: apiKey } } : { apiKey };
     }
   }
   options.caFingerprint =
