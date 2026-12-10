@@ -54,25 +54,18 @@ export class S3StorageConnection extends StorageConnection {
       metadata: o.metaData,
     };
     if (inf.metadata) {
+      // minio returns header names in lower case, so match them case-insensitively
       const meta = inf.metadata;
       removeKey(meta, 'content-length');
       removeKey(meta, 'last-modified');
-      if (meta['Content-Type']) {
-        inf.contentLanguage = meta['Content-Type'];
-        removeKey(meta, 'content-type');
-      }
-      if (meta['Content-Language']) {
-        inf.contentLanguage = meta['Content-Language'];
-        removeKey(meta, 'content-language');
-      }
-      if (meta['Content-Encoding']) {
-        inf.contentEncoding = meta['Content-Encoding'];
-        removeKey(meta, 'content-encoding');
-      }
-      if (meta['Content-Name']) {
-        inf.originalName = meta['Content-Name'];
-        removeKey(meta, 'content-name');
-      }
+      const contentType = removeKey(meta, 'content-type');
+      if (contentType) inf.contentType = contentType;
+      const contentLanguage = removeKey(meta, 'content-language');
+      if (contentLanguage) inf.contentLanguage = contentLanguage;
+      const contentEncoding = removeKey(meta, 'content-encoding');
+      if (contentEncoding) inf.contentEncoding = contentEncoding;
+      const originalName = removeKey(meta, 'content-name');
+      if (originalName) inf.originalName = originalName;
     }
     return inf;
   }
@@ -116,7 +109,7 @@ function updateMetadata(meta: any, options: PutObjectOptions): any {
   }
   if (options.contentEncoding) {
     removeKey(newMeta, 'content-encoding');
-    newMeta['Content-Encoding'] = options.contentLanguage;
+    newMeta['Content-Encoding'] = options.contentEncoding;
   }
   if (options.originalName) {
     removeKey(newMeta, 'content-name');
@@ -125,8 +118,12 @@ function updateMetadata(meta: any, options: PutObjectOptions): any {
   return newMeta;
 }
 
-function removeKey(obj: any, key: string): void {
+/** Removes a key matched case-insensitively and returns its value */
+function removeKey(obj: any, key: string): any {
   key = key.toLowerCase();
   const k = Object.keys(obj).find(x => x.toLowerCase() === key);
-  if (k) delete obj[k];
+  if (!k) return;
+  const value = obj[k];
+  delete obj[k];
+  return value;
 }
