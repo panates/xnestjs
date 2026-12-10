@@ -3,6 +3,12 @@
   "version": "1.15.0",
   "description": "NestJS extension library for MongoDb",
   "author": "Panates",
+  "contributors": [
+    "Eray Hanoglu <e.hanoglu@panates.com>",
+    "Ilker Gurelli <i.gurelli@panates.com>",
+    "Onur Tokel <o.tokel@panates.com>",
+    "Bircan Yuruk <b.yuruk@panates.com>"
+  ],
   "license": "MIT",
   "scripts": {
     "compile": "tsc --noEmit",
