@@ -23,7 +23,7 @@ export function getMongodbConfig(
   options.tlsAllowInvalidCertificates =
     options.tlsAllowInvalidCertificates ??
     toBoolean(env[prefix + 'TLS_ALLOW_INVALID_CERTIFICATES']);
-  options.tlsAllowInvalidCertificates =
+  options.tlsAllowInvalidHostnames =
     options.tlsAllowInvalidHostnames ??
     toBoolean(env[prefix + 'TLS_ALLOW_INVALID_HOSTNAMES']);
   options.tlsInsecure =
@@ -36,9 +36,9 @@ export function getMongodbConfig(
   options.srvMaxHosts =
     options.srvMaxHosts ?? toInt(env[prefix + 'SRV_MAX_HOSTS']);
   options.maxPoolSize =
-    options.minPoolSize ?? toInt(env[prefix + 'MAX_POOL_SIZE']);
+    options.maxPoolSize ?? toInt(env[prefix + 'MAX_POOL_SIZE']);
   options.minPoolSize =
-    options.maxPoolSize ?? toInt(env[prefix + 'MIN_POOL_SIZE']);
+    options.minPoolSize ?? toInt(env[prefix + 'MIN_POOL_SIZE']);
   options.maxConnecting =
     options.maxConnecting ?? toInt(env[prefix + 'MAX_CONNECTING']);
   options.maxIdleTimeMS =
@@ -58,9 +58,8 @@ export function getMongodbConfig(
   options.serverSelectionTimeoutMS =
     options.serverSelectionTimeoutMS ??
     toInt(env[prefix + 'SERVER_SELECTION_TIMEOUT']);
-  options.minHeartbeatFrequencyMS =
-    options.minHeartbeatFrequencyMS ??
-    toInt(env[prefix + 'HEARTBEAT_FREQUENCY']);
+  options.heartbeatFrequencyMS =
+    options.heartbeatFrequencyMS ?? toInt(env[prefix + 'HEARTBEAT_FREQUENCY']);
   options.appName = options.appName ?? env[prefix + 'APP_NAME'];
   options.retryReads =
     options.retryReads ?? toBoolean(env[prefix + 'RETRY_READS']);
@@ -75,7 +74,8 @@ export function getMongodbConfig(
     options.monitorCommands ?? toBoolean(env[prefix + 'MONITOR_COMMANDS']);
   options.proxyHost = options.proxyHost ?? env[prefix + 'PROXY_HOST'];
   options.proxyPort = options.proxyPort ?? toInt(env[prefix + 'PROXY_PORT']);
-  options.proxyUsername = options.proxyHost ?? env[prefix + 'PROXY_USERNAME'];
+  options.proxyUsername =
+    options.proxyUsername ?? env[prefix + 'PROXY_USERNAME'];
   options.proxyPassword =
     options.proxyPassword ?? env[prefix + 'PROXY_PASSWORD'];
   return options;
