@@ -105,6 +105,21 @@ describe('getRedisConfig', () => {
     expect(options.redisOptions).toBeUndefined();
   });
 
+  it('connects to a cluster from REDIS_NODES', () => {
+    setEnv({ NODES: 'r1:6379, r2:6379', PASSWORD: 'pass' });
+    const options = getRedisConfig(undefined, PREFIX) as any;
+    expect(options.nodes).toStrictEqual(['r1:6379', 'r2:6379']);
+    expect(options.host).toBeUndefined();
+    expect(options.redisOptions.password).toStrictEqual('pass');
+  });
+
+  it('prefers a host given in module options over REDIS_NODES', () => {
+    setEnv({ NODES: 'r1:6379' });
+    const options = getRedisConfig({ host: 'option-host' }, PREFIX) as any;
+    expect(options.host).toStrictEqual('option-host');
+    expect(options.nodes).toBeUndefined();
+  });
+
   it('answers reconnectOnError from RECONNECT_ON_ERROR', () => {
     const answer = (value?: string) => {
       if (value === undefined)

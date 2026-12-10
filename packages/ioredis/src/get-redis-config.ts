@@ -16,6 +16,16 @@ export function getRedisConfig(
   const out = clone(options || {});
   let redisOptions: RedisOptions;
 
+  // REDIS_NODES turns a connection without a host into a cluster connection
+  const envNodes = env[prefix + 'NODES'];
+  if (
+    envNodes &&
+    !isClusterOptions(out) &&
+    !(out as RedisStandaloneConnectionOptions).host &&
+    !env[prefix + 'HOST']
+  ) {
+    (out as RedisClusterConnectionOptions).nodes = envNodes.split(/\s*,\s*/);
+  }
   if (isClusterOptions(out)) {
     redisOptions = out.redisOptions = out.redisOptions || {};
     out.nodes =
