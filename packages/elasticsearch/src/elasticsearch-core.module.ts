@@ -26,11 +26,19 @@ import type {
 
 const CLIENT_TOKEN = Symbol('CLIENT_TOKEN');
 
+/**
+ * Module that creates and owns the Elasticsearch client. Use
+ * `ElasticsearchModule` instead; it imports this module for you.
+ */
 export class ElasticsearchCoreModule
   implements OnApplicationShutdown, OnApplicationBootstrap
 {
   /**
+   * Builds the module with options known at startup. Environment variables
+   * are read when this method runs.
    *
+   * @param moduleOptions - Module options.
+   * @returns The dynamic module.
    */
   static forRoot(moduleOptions: ElasticsearchModuleOptions): DynamicModule {
     const connectionOptions = getElasticsearchConfig(
@@ -48,7 +56,12 @@ export class ElasticsearchCoreModule
   }
 
   /**
+   * Builds the module with options made by `useFactory`. Environment
+   * variables are read after the factory runs.
    *
+   * @param asyncOptions - Module options with `useFactory`.
+   * @returns The dynamic module.
+   * @throws `AssertionError` when `useFactory` is not given.
    */
   static forRootAsync(
     asyncOptions: ElasticsearchModuleAsyncOptions,
@@ -140,6 +153,13 @@ export class ElasticsearchCoreModule
     this.logger = logger || new Logger('Elastic');
   }
 
+  /**
+   * Pings Elasticsearch at application startup, unless `lazyConnect` is
+   * `true`. Logs the result.
+   *
+   * @throws The ping error when Elasticsearch cannot be reached, which stops
+   *   the application startup.
+   */
   async onApplicationBootstrap() {
     const options = this.connectionOptions;
     if (options.lazyConnect) return;
@@ -163,6 +183,11 @@ export class ElasticsearchCoreModule
       });
   }
 
+  /**
+   * Closes the client when the application shuts down.
+   *
+   * @returns A promise that resolves when the client is closed.
+   */
   onApplicationShutdown() {
     return this.client.close();
   }

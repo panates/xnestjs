@@ -21,11 +21,19 @@ import type {
 
 const CLIENT_TOKEN = Symbol('CLIENT_TOKEN');
 
+/**
+ * Module that creates and owns the `MongoClient`. Use `MongodbModule`
+ * instead; it imports this module for you.
+ */
 export class MongodbCoreModule
   implements OnApplicationShutdown, OnApplicationBootstrap
 {
   /**
-   * Configures and returns a dynamic module for MongoDB integration.
+   * Builds the module with options known at startup. Environment variables
+   * are read when this method runs.
+   *
+   * @param moduleOptions - Module options.
+   * @returns The dynamic module.
    */
   static forRoot(moduleOptions: MongodbModuleOptions): DynamicModule {
     const connectionOptions = getMongodbConfig(
@@ -44,7 +52,12 @@ export class MongodbCoreModule
   }
 
   /**
-   * Configures and returns an async dynamic module for MongoDB integration.
+   * Builds the module with options made by `useFactory`. Environment
+   * variables are read after the factory runs.
+   *
+   * @param asyncOptions - Module options with `useFactory`.
+   * @returns The dynamic module.
+   * @throws `AssertionError` when `useFactory` is not given.
    */
   static forRootAsync(asyncOptions: MongodbModuleAsyncOptions): DynamicModule {
     assert.ok(asyncOptions.useFactory, 'useFactory is required');
@@ -138,6 +151,15 @@ export class MongodbCoreModule
     this.logger = logger || new Logger('MongoDB');
   }
 
+  /**
+   * Connects to MongoDB at application startup, unless `lazyConnect` is
+   * `true`. Logs the result.
+   *
+   * @returns A promise that resolves when connected, or nothing when
+   *   `lazyConnect` is `true`.
+   * @throws The connection error when MongoDB cannot be reached, which stops
+   *   the application startup.
+   */
   onApplicationBootstrap() {
     const options = this.connectionOptions;
     if (options.lazyConnect) return;
@@ -161,6 +183,12 @@ export class MongodbCoreModule
       });
   }
 
+  /**
+   * Closes the client when the application shuts down. The close is forced,
+   * so operations still running are stopped.
+   *
+   * @returns A promise that resolves when the client is closed.
+   */
   onApplicationShutdown() {
     return this.client.close(true);
   }

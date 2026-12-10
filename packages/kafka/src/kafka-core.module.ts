@@ -21,11 +21,27 @@ import type {
 
 const CLIENT_TOKEN = Symbol('CLIENT_TOKEN');
 
+/**
+ * Internal module behind `KafkaModule`. It creates the kafkajs client and
+ * manages its connections during the application lifecycle.
+ *
+ * @remarks
+ * Use `KafkaModule` in your application. This class is not exported from the
+ * package entry point.
+ */
 export class KafkaCoreModule
   implements OnApplicationShutdown, OnApplicationBootstrap
 {
   /**
+   * Creates a dynamic module with options known at import time.
    *
+   * @remarks
+   * Reads the connection options with `getKafkaConfig` right away.
+   *
+   * @param moduleOptions - Module options. Connection options go in
+   * `useValue`.
+   * @returns The dynamic module.
+   * @throws TypeError when a numeric environment variable is not an integer.
    */
   static forRoot(moduleOptions: KafkaModuleOptions): DynamicModule {
     const connectionOptions = getKafkaConfig(
@@ -44,7 +60,16 @@ export class KafkaCoreModule
   }
 
   /**
+   * Creates a dynamic module whose connection options come from a factory.
    *
+   * @remarks
+   * The factory result goes through `getKafkaConfig`, so environment
+   * variables fill the fields it does not set.
+   *
+   * @param asyncOptions - Module options with `useFactory`, `inject` and
+   * `imports`.
+   * @returns The dynamic module.
+   * @throws AssertionError when `useFactory` is not given.
    */
   static forRootAsync(asyncOptions: KafkaModuleAsyncOptions): DynamicModule {
     assert.ok(asyncOptions.useFactory, 'useFactory is required');
@@ -103,6 +128,9 @@ export class KafkaCoreModule
       providers,
       exports: [KAFKA_CONNECTION_OPTIONS, ...(metadata.exports ?? [])],
     } as DynamicModule;
+    // Only KAFKA_CONNECTION_OPTIONS is exported, not the client token, and
+    // KafkaModule does not re-export this module. So the client cannot be
+    // injected from the importing module, even with global: true.
   }
 
   private _admins = new Set<Admin>();
@@ -110,6 +138,7 @@ export class KafkaCoreModule
   private _producers = new Set<Producer>();
 
   constructor(
+    /** The kafkajs client this module manages. */
     @Inject(CLIENT_TOKEN)
     protected client: Kafka,
     @Inject(KAFKA_CONNECTION_OPTIONS)
@@ -119,6 +148,23 @@ export class KafkaCoreModule
     this.logger = logger || new Logger('Kafka');
   }
 
+  /**
+   * Called by NestJS at application startup.
+   *
+   * @remarks
+   * Wraps `client.consumer` and `client.producer` so the module tracks every
+   * consumer and producer created from now on. One that emits its disconnect
+   * event is no longer tracked. Instances created before this hook runs, and
+   * admin clients, are not tracked.
+   *
+   * Then, unless `lazyConnect` is true, it checks that the brokers can be
+   * reached: it connects an admin client, fetches topic metadata and
+   * disconnects.
+   *
+   * @returns A promise that resolves when the check is done.
+   * @throws The connection error when the brokers cannot be reached. This stops
+   * application startup.
+   */
   async onApplicationBootstrap() {
     const options = this.connectionOptions;
     const _this = this;
@@ -166,6 +212,14 @@ export class KafkaCoreModule
     }
   }
 
+  /**
+   * Called by NestJS at application shutdown. Disconnects every tracked
+   * consumer and producer.
+   *
+   * @returns A promise that resolves when all disconnects have settled. It
+   * does not reject when a disconnect fails.
+   */
+  // _admins is never filled, because client.admin is not wrapped.
   onApplicationShutdown() {
     return Promise.allSettled([
       ...Array.from(this._admins).map(x => x.disconnect()),

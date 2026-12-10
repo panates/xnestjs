@@ -14,9 +14,17 @@ import type {
 
 const CLIENT_TOKEN = Symbol('CLIENT_TOKEN');
 
+/**
+ * Internal module that registers the storage connection.
+ * Use `StorageModule` in your application instead.
+ */
 export class StorageCoreModule {
   /**
-   * Configures and returns a dynamic module
+   * Creates the module from static options. Env variables are read right away.
+   *
+   * @param moduleOptions - Module and connection options.
+   * @returns The dynamic module.
+   * @throws Error if the provider is missing or not supported.
    */
   static forRoot(moduleOptions: StorageModuleOptions): DynamicModule {
     const connectionOptions = getStorageConfig(
@@ -35,7 +43,12 @@ export class StorageCoreModule {
   }
 
   /**
-   * Configures and returns an async dynamic module
+   * Creates the module with options from a factory. Env variables are read when
+   * the factory has run, during application start.
+   *
+   * @param asyncOptions - Module options and the options factory.
+   * @returns The dynamic module.
+   * @throws AssertionError if `useFactory` is missing.
    */
   static forRootAsync(asyncOptions: StorageModuleAsyncOptions): DynamicModule {
     assert.ok(asyncOptions.useFactory, 'useFactory is required');
@@ -72,7 +85,7 @@ export class StorageCoreModule {
               (storageOptions as S3StorageOptions).s3,
             );
           }
-          /** istanbul ignore next */
+          /* c8 ignore next */
           throw new Error(
             `Unknown Storage provider (${storageOptions.provider})`,
           );

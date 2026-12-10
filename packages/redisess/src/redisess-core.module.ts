@@ -19,9 +19,25 @@ import type {
 
 const CLIENT_TOKEN = Symbol('CLIENT_TOKEN');
 
+/**
+ * Internal module behind `RedisessModule`. It creates the redisess
+ * `SessionManager` and stops it at shutdown.
+ *
+ * @remarks
+ * Use `RedisessModule` in your application. This class is not exported from
+ * the package entry point.
+ */
 export class RedisessCoreModule implements OnApplicationShutdown {
   /**
-   * Configures and returns a dynamic module
+   * Creates a dynamic module with options known at import time.
+   *
+   * @remarks
+   * Reads the session options with `getRedisessConfig` right away.
+   *
+   * @param moduleOptions - Module options. Session options and the Redis
+   * client go in `useValue`.
+   * @returns The dynamic module.
+   * @throws TypeError when a numeric environment variable is not an integer.
    */
   static forRoot(moduleOptions: RedisessModuleOptions): DynamicModule {
     const redisessOptions = getRedisessConfig(
@@ -40,8 +56,18 @@ export class RedisessCoreModule implements OnApplicationShutdown {
   }
 
   /**
-   * Configures and returns an async dynamic module
+   * Creates a dynamic module whose session options come from a factory.
+   *
+   * @remarks
+   * The factory result goes through `getRedisessConfig`, so environment
+   * variables fill the fields it does not set.
+   *
+   * @param asyncOptions - Module options with `useFactory` and `inject`.
+   * @returns The dynamic module.
+   * @throws AssertionError when `useFactory` is not given.
    */
+  // asyncOptions.imports is not passed to the dynamic module, so providers
+  // listed in inject must be visible without it.
   static forRootAsync(asyncOptions: RedisessModuleAsyncOptions): DynamicModule {
     assert.ok(asyncOptions.useFactory, 'useFactory is required');
     return this._createDynamicModule(asyncOptions, {
@@ -108,6 +134,15 @@ export class RedisessCoreModule implements OnApplicationShutdown {
     private readonly sessionManager: SessionManager,
   ) {}
 
+  /**
+   * Called by NestJS at application shutdown. Stops the session wipe timer of
+   * the `SessionManager`.
+   *
+   * @remarks
+   * The Redis client stays open. Close it yourself.
+   *
+   * @returns A promise that resolves at once.
+   */
   async onApplicationShutdown() {
     this.sessionManager.quit();
   }

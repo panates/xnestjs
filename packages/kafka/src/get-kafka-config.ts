@@ -4,6 +4,44 @@ import type { SASLMechanism } from 'kafkajs';
 import { toBoolean, toInt } from 'putil-varhelpers';
 import type { KafkaConnectionOptions } from './types.js';
 
+/**
+ * Builds Kafka connection options from the given options and environment
+ * variables.
+ *
+ * @remarks
+ * A value set in `moduleOptions` wins. Environment variables only fill the
+ * fields that are not set. The input object is cloned, not changed.
+ *
+ * - `brokers` comes from `<prefix>BROKERS`, a comma-separated list. Default is
+ *   `localhost`.
+ * - When `<prefix>SSL` is true, `ssl` is built from `<prefix>SSL_CA_CERT`,
+ *   `<prefix>SSL_CERT_FILE`, `<prefix>SSL_KEY_FILE`,
+ *   `<prefix>SSL_KEY_PASSPHRASE` and `<prefix>SSL_REJECT_UNAUTHORIZED`. The
+ *   values are passed to TLS as they are; files are not read. The server
+ *   certificate CN must match the host name.
+ * - `<prefix>SASL` selects `plain`, `scram-sha-256` or `scram-sha-512` (with
+ *   `<prefix>SASL_USERNAME` and `<prefix>SASL_PASSWORD`), or `aws` (with
+ *   `<prefix>AWS_AUTH_IDENTITY`, `<prefix>AWS_ACCESS_KEY_ID`,
+ *   `<prefix>AWS_SECRET_ACCESS_KEY` and `<prefix>AWS_SESSION_TOKEN`). Other
+ *   values are ignored.
+ * - `retry` is set only when `<prefix>RETRIES` is a number other than 0.
+ * - `consumer.groupId` defaults to `kafka_default_group` and `lazyConnect` to
+ *   `false`.
+ *
+ * See the package README for the full list of environment variables.
+ *
+ * @param moduleOptions - Options set in code.
+ * @param envPrefix - Prefix of the environment variables. Default is `KAFKA_`.
+ * @returns The resolved connection options.
+ * @throws TypeError when a numeric environment variable is not an integer.
+ *
+ * @example
+ * ```ts
+ * // KAFKA_BROKERS=kafka1:9092,kafka2:9092
+ * const options = getKafkaConfig({ clientId: 'my-app' });
+ * // options.brokers is ['kafka1:9092', 'kafka2:9092']
+ * ```
+ */
 export function getKafkaConfig(
   moduleOptions: Partial<KafkaConnectionOptions>,
   envPrefix: string = 'KAFKA_',

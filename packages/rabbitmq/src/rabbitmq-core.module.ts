@@ -20,11 +20,27 @@ import {
 
 const CLIENT_TOKEN = Symbol('CLIENT_TOKEN');
 
+/**
+ * Internal module behind `RabbitmqModule`. It creates the RabbitMQ connection
+ * and manages it during the application lifecycle.
+ *
+ * @remarks
+ * Use `RabbitmqModule` in your application. This class is not exported from
+ * the package entry point.
+ */
 export class RabbitmqCoreModule
   implements OnApplicationShutdown, OnApplicationBootstrap
 {
   /**
+   * Creates a dynamic module with options known at import time.
    *
+   * @remarks
+   * Reads the connection options with `getRabbitmqConfig` right away.
+   *
+   * @param moduleOptions - Module options. Connection options go in
+   * `useValue`.
+   * @returns The dynamic module.
+   * @throws TypeError when a numeric environment variable is not an integer.
    */
   static forRoot(moduleOptions: RabbitmqModuleOptions): DynamicModule {
     const connectionOptions = getRabbitmqConfig(
@@ -43,7 +59,16 @@ export class RabbitmqCoreModule
   }
 
   /**
+   * Creates a dynamic module whose connection options come from a factory.
    *
+   * @remarks
+   * The factory result goes through `getRabbitmqConfig`, so environment
+   * variables fill the fields it does not set.
+   *
+   * @param asyncOptions - Module options with `useFactory`, `inject` and
+   * `imports`.
+   * @returns The dynamic module.
+   * @throws AssertionError when `useFactory` is not given.
    */
   static forRootAsync(asyncOptions: RabbitmqModuleAsyncOptions): DynamicModule {
     assert.ok(asyncOptions.useFactory, 'useFactory is required');
@@ -111,6 +136,7 @@ export class RabbitmqCoreModule
   }
 
   constructor(
+    /** The RabbitMQ connection this module manages. */
     @Inject(CLIENT_TOKEN)
     protected client: RmqClient,
     @Inject(RMQ_CONNECTION_OPTIONS)
@@ -120,6 +146,17 @@ export class RabbitmqCoreModule
     this.logger = logger || new Logger('RabbitMQ');
   }
 
+  /**
+   * Called by NestJS at application startup. Unless `lazyConnect` is true,
+   * waits for the connection to be made.
+   *
+   * @returns A promise that resolves when the connection is made, or at once
+   * when `lazyConnect` is true.
+   * @throws Error when the connection is not made within 10 seconds. The
+   * connection is then closed and application startup stops.
+   */
+  // onConnect() is called without a timeout, so the connectionTimeout option
+  // does not change the 10 second wait.
   async onApplicationBootstrap() {
     const options = this.connectionOptions;
     if (options.lazyConnect || !options.hosts?.length) return;
@@ -142,6 +179,11 @@ export class RabbitmqCoreModule
       });
   }
 
+  /**
+   * Called by NestJS at application shutdown. Closes the connection.
+   *
+   * @returns A promise that resolves when the connection is closed.
+   */
   onApplicationShutdown() {
     return this.client.close();
   }
