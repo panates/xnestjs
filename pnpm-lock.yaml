@@ -340,8 +340,8 @@ importers:
         specifier: ^6.1.1
         version: 6.1.1(supports-color@8.1.1)
       redis-semaphore:
-        specifier: ^5.8.0
-        version: 5.8.0(ioredis@6.1.1(supports-color@8.1.1))(supports-color@8.1.1)
+        specifier: ^6.0.0
+        version: 6.0.0(ioredis@6.1.1(supports-color@8.1.1))(supports-color@8.1.1)
       ts-gems:
         specifier: ^4.0.6
         version: 4.0.6
@@ -2510,9 +2510,9 @@ packages:
     resolution: {integrity: sha512-1qny3OExCf0UvUV/5wpYKf2YwPcOqXzkwKKSmKHiE6ZMQs5heeE/c8eXK+PNllPvmjgAbfnsbpkGZWy8cBpn9w==}
     engines: {node: '>=4'}
 
-  redis-semaphore@5.8.0:
-    resolution: {integrity: sha512-I8Y6MexOHOOO1iHQfAgRELH5RExgRX6igevq0qLtLqKHLhycXwoJCaYZE1unLx4fTJXBACkcDkfNoLCsSB9pqg==}
-    engines: {node: '>= 14.17.0'}
+  redis-semaphore@6.0.0:
+    resolution: {integrity: sha512-Ko1uzsjGWKkj8tlIGAGeJ5+DcOsTNh2PfXJj11PsB13Hb+5P9r3I3YAfC8qQMHJK4Z4b9AopXV6utKo5z/uzQw==}
+    engines: {node: '>=22.12.0'}
     peerDependencies:
       ioredis: ^4.1.0 || ^5 || ^6
     peerDependenciesMeta:
@@ -4821,7 +4821,7 @@ snapshots:
 
   redis-errors@1.2.0: {}
 
-  redis-semaphore@5.8.0(ioredis@6.1.1(supports-color@8.1.1))(supports-color@8.1.1):
+  redis-semaphore@6.0.0(ioredis@6.1.1(supports-color@8.1.1))(supports-color@8.1.1):
     dependencies:
       debug: 4.4.3(supports-color@8.1.1)
     optionalDependencies:

@@ -30,7 +30,7 @@
     "@nestjs/testing": "^12.6.3",
     "expect": "^30.5.2",
     "ioredis": "^6.1.1",
-    "redis-semaphore": "^5.8.0",
+    "redis-semaphore": "^6.0.0",
     "ts-gems": "^4.0.6"
   },
   "type": "module",

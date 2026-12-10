@@ -14,9 +14,3 @@ version:
 changelog:
   # One changelog for the whole release, at the repository root.
   groupBy: group
-
-deps:
-  targets:
-    # @xnestjs/ioredis imports redis-semaphore/lib/Lock.js, which 6.x removed. Stay on 5.x until
-    # the code moves to the 6.x API.
-    redis-semaphore: minor

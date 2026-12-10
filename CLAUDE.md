@@ -28,7 +28,6 @@ NestJS extension libraries, published to npm under the `@xnestjs` scope. A flat 
 ## Rules and traps
 
 - `@nestjs/common` and `@nestjs/core` are peer dependencies with a range over several majors (`>=10 <=12`). Do not use an API that only the newest major has without widening the tests.
-- `redis-semaphore` 6 removed `redis-semaphore/lib/Lock.js`, which `@xnestjs/ioredis` imports. The dev dependency stays on 5.x until the code moves to the 6.x API.
 - `@xnestjs/kafka` imports types from `@nestjs/microservices`, which is only a dev dependency.
 
 ## Handoff
