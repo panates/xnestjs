@@ -28,8 +28,7 @@
   },
   "devDependencies": {
     "@nestjs/testing": "^12.6.3",
-    "expect": "^30.5.2",
-    "ts-gems": "^4.0.6"
+    "expect": "^30.5.2"
   },
   "type": "module",
   "module": "./index.js",
