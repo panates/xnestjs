@@ -1,11 +1,20 @@
-import type { Lock } from 'redis-semaphore/lib/Lock.js';
+import type { LockLostCallback } from 'redis-semaphore';
 import type { SharedLock } from './types.js';
 
+// redis-semaphore exports no Lock type, and from 6.0 its exports map blocks the deep import of
+// lib/Lock.js. LockLostCallback carries the Lock type as its `this`.
+type Lock = ThisParameterType<LockLostCallback>;
+
+/**
+ * Wraps a lock so that holders in the same process share it: the first acquire takes the
+ * lock in Redis, the others only count, and the last release gives it back. The wrapper
+ * reads every other property from the lock it wraps.
+ */
 export function sharedLock(lock: Lock): SharedLock {
-  let _this: any;
-  const _sharedLock = (_this = {
+  let refCount = 0;
+  const _sharedLock = {
     get refCount(): number {
-      return _this._refCount;
+      return refCount;
     },
 
     async acquire(this: SharedLock, callback?: () => any): Promise<any> {
@@ -17,12 +26,17 @@ export function sharedLock(lock: Lock): SharedLock {
           await this.release();
         }
       }
-      if (_this._refCount <= 0) {
-        _this._refCount = 1;
-        await lock.acquire();
+      if (refCount > 0) {
+        refCount++;
         return;
       }
-      _this._refCount++;
+      refCount = 1;
+      try {
+        await lock.acquire();
+      } catch (e) {
+        refCount = 0;
+        throw e;
+      }
     },
 
     async tryAcquire(this: SharedLock, callback?: () => any): Promise<boolean> {
@@ -34,36 +48,37 @@ export function sharedLock(lock: Lock): SharedLock {
           await this.release();
         }
       }
-      if (_this._refCount <= 0) {
-        _this._refCount = 1;
+      if (refCount > 0) {
+        refCount++;
+        return true;
+      }
+      refCount = 1;
+      try {
         if (await lock.tryAcquire()) return true;
-        _this._refCount = -1;
-        return false;
+      } catch (e) {
+        refCount = 0;
+        throw e;
       }
-      _this._refCount++;
-      return true;
+      refCount = 0;
+      return false;
     },
+
     async release(force?: boolean): Promise<void> {
-      if (_this._refCount <= 0) return;
-      if (force || _this._refCount === 1) {
+      if (refCount <= 0) return;
+      if (force || refCount === 1) {
+        refCount = 0;
         try {
-          _this._refCount = -1;
           await lock.release();
-          return;
         } catch {
-          // do nothing
+          // redis-semaphore stops refreshing the lock before it releases it, so the key
+          // expires after lockTimeout even when the release fails
         }
+        return;
       }
-      _this._refCount--;
+      refCount--;
     },
-  } as SharedLock);
+  } as SharedLock;
 
   Object.setPrototypeOf(_sharedLock, lock);
-  Object.defineProperty(_sharedLock, '_refCount', {
-    value: 0,
-    writable: true,
-    enumerable: false,
-    configurable: false,
-  });
-  return lock as SharedLock;
+  return _sharedLock;
 }

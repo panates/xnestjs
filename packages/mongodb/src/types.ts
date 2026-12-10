@@ -31,14 +31,10 @@ export interface MongodbModuleAsyncOptions
   ) => Promise<MongodbConnectionOptions> | MongodbConnectionOptions;
 }
 
-/**
- * @publicApi
- */
 export type HealthIndicatorStatus = 'up' | 'down';
 
 /**
  * The result object of a health indicator
- * @publicApi
  */
 export type HealthIndicatorResult<
   Key extends string = string,

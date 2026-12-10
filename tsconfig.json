@@ -1,8 +1,5 @@
 {
-  "references": [
-    { "path": "./packages/*" },
-    { "path": "./support/*" }
-  ],
+  "references": [{ "path": "./packages/*" }],
   "compilerOptions": {
     "noEmit": true
   },

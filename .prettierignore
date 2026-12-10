@@ -1,17 +1,18 @@
 /node_modules
 /build
-/graphify-out
 /coverage
 /.idea
-/.circleci
-/.husky
 /.DS_Store
 /.nyc_output
 /.github
+/.claude
+/graphify-out
 /packages/*/coverage
-/packages/*/dist
 /packages/*/build
 **/*.md
+
+# pnpm writes the lockfile in its own layout, which prettier would rewrite on every format
+pnpm-lock.yaml
 
 # IDEs and editors
 .project

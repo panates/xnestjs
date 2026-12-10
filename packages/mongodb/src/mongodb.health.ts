@@ -16,9 +16,6 @@ export interface MongodbPingCheckSettings {
 /**
  * The MongodbHealthIndicator contains health indicators
  * which are used for health checks related to MongoDB
- *
- * @publicApi
- * @module TerminusModule
  */
 @Injectable({ scope: Scope.TRANSIENT })
 export class MongodbHealthIndicator {

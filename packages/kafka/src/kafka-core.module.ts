@@ -109,10 +109,6 @@ export class KafkaCoreModule
   private _consumers = new Set<Consumer>();
   private _producers = new Set<Producer>();
 
-  /**
-   *
-   * @constructor
-   */
   constructor(
     @Inject(CLIENT_TOKEN)
     protected client: Kafka,

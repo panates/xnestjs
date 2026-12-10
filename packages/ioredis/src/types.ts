@@ -1,7 +1,11 @@
 import type { InjectionToken, Logger, ModuleMetadata } from '@nestjs/common';
 import type { ClusterOptions, RedisOptions } from 'ioredis';
 import type { ClusterNode } from 'ioredis/built/cluster/index.js';
-import type { Lock } from 'redis-semaphore/lib/Lock.js';
+import type { LockLostCallback } from 'redis-semaphore';
+
+// redis-semaphore exports no Lock type, and from 6.0 its exports map blocks the deep import of
+// lib/Lock.js. LockLostCallback carries the Lock type as its `this`.
+type Lock = ThisParameterType<LockLostCallback>;
 
 export interface RedisStandaloneConnectionOptions extends RedisOptions {}
 
