@@ -43,6 +43,10 @@ jobs:
       - name: Run circular dependency test
         run: rman check
 
+      # The tests run under swc, which does not type-check
+      - name: Run type check
+        run: pnpm run compile
+
       - name: Run unit tests
         run: pnpm run citest
 
