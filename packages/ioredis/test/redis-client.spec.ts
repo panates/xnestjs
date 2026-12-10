@@ -63,6 +63,28 @@ describe('RedisClient', () => {
     expect(client.obtainSemaphore('key', 3)).toBe(lock);
   });
 
+  it('builds a multi-semaphore that takes the given permits', () => {
+    const inner = Object.getPrototypeOf(
+      client.obtainMultiSemaphore('key', 5, 2),
+    );
+    expect(inner._kind).toStrictEqual('multi-semaphore');
+    expect(inner._limit).toStrictEqual(5);
+    expect(inner._permits).toStrictEqual(2);
+  });
+
+  it('takes one permit when no permits are given', () => {
+    const lock = client.obtainMultiSemaphore('key', 5, { lockTimeout: 100 });
+    const inner = Object.getPrototypeOf(lock);
+    expect(inner._permits).toStrictEqual(1);
+    expect(inner._acquireOptions.lockTimeout).toStrictEqual(100);
+  });
+
+  it('returns the held multi-semaphore for the same key', async () => {
+    const lock = stubRedis(client.obtainMultiSemaphore('key', 5, 2));
+    await lock.acquire();
+    expect(client.obtainMultiSemaphore('key', 5, 2)).toBe(lock);
+  });
+
   it('refuses a key that is held by another kind of lock', async () => {
     const lock = stubRedis(client.obtainMutex('key'));
     await lock.acquire();

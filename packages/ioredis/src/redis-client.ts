@@ -2,7 +2,12 @@ import type {
   Cluster as IORedisCluster,
   Redis as IORedisClient,
 } from 'ioredis';
-import { type LockOptions, Mutex, Semaphore } from 'redis-semaphore';
+import {
+  type LockOptions,
+  MultiSemaphore,
+  Mutex,
+  Semaphore,
+} from 'redis-semaphore';
 import { sharedLock } from './shared-lock.js';
 import type { SharedLock } from './types.js';
 
@@ -71,14 +76,35 @@ export class RedisClient {
     return lock;
   }
 
+  /**
+   * Returns a semaphore of `limit` slots of which each holder takes `permits`
+   * (1 when not given). The options may also come as the third argument.
+   */
+  obtainMultiSemaphore(
+    key: string,
+    limit: number,
+    permits?: number,
+    options?: LockOptions,
+  ): SharedLock;
   obtainMultiSemaphore(
     key: string,
     limit: number,
     options?: LockOptions,
+  ): SharedLock;
+  obtainMultiSemaphore(
+    key: string,
+    limit: number,
+    permitsOrOptions?: number | LockOptions,
+    options?: LockOptions,
   ): SharedLock {
     let lock = this._getLock('multi-semaphore', key);
     if (lock) return lock;
-    lock = sharedLock(new Semaphore(this.redis, key, limit, options));
+    let permits = 1;
+    if (typeof permitsOrOptions === 'number') permits = permitsOrOptions;
+    else if (permitsOrOptions) options = permitsOrOptions;
+    lock = sharedLock(
+      new MultiSemaphore(this.redis, key, limit, permits, options),
+    );
     this.locks.set(key, lock);
     return lock;
   }
