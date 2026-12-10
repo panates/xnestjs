@@ -63,7 +63,7 @@ export class MyModule {}
 ## Environment Variables
 
 The library supports configuration through environment variables. Environment variables below is accepted.
-All environment variables starts with prefix (MONGODB\_). This can be configured while registering the module.
+All environment variables starts with prefix (ELASTIC\_). This can be configured while registering the module.
 
 <!--- BEGIN env --->
 

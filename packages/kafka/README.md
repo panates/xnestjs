@@ -100,12 +100,12 @@ The environment variables are available when KAFKA_SASL is one of `plain`, `scra
 
 The environment variables are available when KAFKA_SASL is `aws`
 
-| Environment Variable  | Type    | Default | Description |
-| --------------------- | ------- | ------- | ----------- |
-| AWS_AUTH_IDENTITY     | String! |         |             |
-| AWS_ACCESS_KEY_ID     | String! |         |             |
-| AWS_SECRET_ACCESS_KEY | String! |         |             |
-| AWS_SESSION_TOKEN     | String  |         |             |
+| Environment Variable        | Type    | Default | Description |
+| --------------------------- | ------- | ------- | ----------- |
+| KAFKA_AWS_AUTH_IDENTITY     | String! |         |             |
+| KAFKA_AWS_ACCESS_KEY_ID     | String! |         |             |
+| KAFKA_AWS_SECRET_ACCESS_KEY | String! |         |             |
+| KAFKA_AWS_SESSION_TOKEN     | String  |         |             |
 
 <!--- END env --->
 
