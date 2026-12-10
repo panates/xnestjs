@@ -262,9 +262,6 @@ importers:
       mocha:
         specifier: ^12.0.3
         version: 12.0.3
-      npm-check-updates:
-        specifier: ^23.1.1
-        version: 23.1.1
       putil-varhelpers:
         specifier: ^1.7.0
         version: 1.7.0
@@ -2327,11 +2324,6 @@ packages:
   node-events-async@1.5.2:
     resolution: {integrity: sha512-z/RTVL3/FIaNqptlkiLx+49vEuoO3lkLeYEWDmWSkDMOo52XVnr7jyd4Zq/bizdkPiqBOOp7/1BrK6MTEYx2nw==}
     engines: {node: '>=20.0'}
-
-  npm-check-updates@23.1.1:
-    resolution: {integrity: sha512-UzYDvvsQRkmXR59g9SqsQxygYp7AhFpfEcOOGOJaB/P7pF/XlaqIYLK3UjUGfMHH1+aS2nZvJRaIsk2nk0z5ag==}
-    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0, npm: '>=10.0.0'}
-    hasBin: true
 
   npm-install-checks@9.0.0:
     resolution: {integrity: sha512-t05Izcgi7p15cpldqoiXYpjzlkTTvBw33sgjmL/JjcvtV0ydbm2O4iEXO8A6smqComu5FAQhUas86HTMQ6Z1Uw==}
@@ -4632,8 +4624,6 @@ snapshots:
     dependencies:
       putil-promisify: 1.10.1
       tslib: 2.9.1
-
-  npm-check-updates@23.1.1: {}
 
   npm-install-checks@9.0.0:
     dependencies:
