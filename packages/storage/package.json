@@ -1,6 +1,6 @@
 {
   "name": "@xnestjs/storage",
-  "version": "1.15.1",
+  "version": "2.0.0",
   "private": true,
   "description": "NestJS extension library for file storage on Amazon S3 and S3-compatible servers",
   "author": "Panates",

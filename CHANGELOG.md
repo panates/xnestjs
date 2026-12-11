@@ -1,5 +1,13 @@
 # Changelog
-<!-- rman:documented-up-to dcf31c801489770b0f7e7cf43a32bb10ecc52f4b -->
+<!-- rman:documented-up-to 83a9a1780ddb73a7c55c3d332c86b0b13b0c1a86 -->
+
+## v2.0.0 (2026-12-11)
+
+### ✨ Features
+
+- **storage:** replace minio with the AWS SDK v3 (57096ca)
+
+---
 
 ## v1.15.1 (2026-12-11)
 
