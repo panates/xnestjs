@@ -3,6 +3,7 @@ import {
   type INestApplication,
   Inject,
   Injectable,
+  Logger,
   Module,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -234,6 +235,75 @@ describe('MongodbModule', () => {
     }
   });
 
+  it('forRoot - works without options', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [MongodbModule.forRoot()],
+    }).compile();
+    try {
+      const options = moduleRef.get(MONGODB_CONNECTION_OPTIONS, {
+        strict: false,
+      });
+      expect(options.url).toEqual('mongodb://localhost:27017');
+      expect(moduleRef.get(MongoClient, { strict: false })).toBeInstanceOf(
+        MongoClient,
+      );
+    } finally {
+      await moduleRef.close();
+    }
+  });
+
+  it('gives no Db when no database is set', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [MongodbModule.forRoot({ useValue: { lazyConnect: true } })],
+    }).compile();
+    try {
+      const options = moduleRef.get(MONGODB_CONNECTION_OPTIONS, {
+        strict: false,
+      });
+      expect(options.database).toBeUndefined();
+      expect(moduleRef.get(Db, { strict: false })).toBeUndefined();
+    } finally {
+      await moduleRef.close();
+    }
+  });
+
+  it('forRoot - creates a Logger from a context name', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        MongodbModule.forRoot({
+          logger: 'MyMongo',
+          useValue: { database: 'test', lazyConnect: true },
+        }),
+      ],
+    }).compile();
+    try {
+      const core = moduleRef.get(MongodbCoreModule, { strict: false });
+      const logger = (core as any).logger;
+      expect(logger).toBeInstanceOf(Logger);
+      expect(logger.context).toEqual('MyMongo');
+    } finally {
+      await moduleRef.close();
+    }
+  });
+
+  it('forRoot - uses the given Logger instance', async () => {
+    const logger = new Logger('Given');
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        MongodbModule.forRoot({
+          logger,
+          useValue: { database: 'test', lazyConnect: true },
+        }),
+      ],
+    }).compile();
+    try {
+      const core = moduleRef.get(MongodbCoreModule, { strict: false });
+      expect((core as any).logger).toBe(logger);
+    } finally {
+      await moduleRef.close();
+    }
+  });
+
   describe('startup with a logger that has only log, error and warn', () => {
     function createLogger() {
       const calls: string[] = [];
@@ -269,6 +339,24 @@ describe('MongodbModule', () => {
       );
       await withImmediateTimers(() => core.onApplicationBootstrap());
       expect(calls).toStrictEqual(['log: MongoDB connection established']);
+    });
+
+    it('logs the url as verbose while waiting for a slow connection', async () => {
+      const { logger, calls } = createLogger();
+      (logger as any).verbose = (m: string) =>
+        // eslint-disable-next-line no-control-regex
+        calls.push('verbose: ' + m.replace(/\x1b\[[0-9;]*m/g, ''));
+      const client = { connect: () => Promise.resolve() };
+      const core = new MongodbCoreModule(
+        client as any,
+        { url: 'mongodb://db-host:27017' },
+        logger as any,
+      );
+      await withImmediateTimers(() => core.onApplicationBootstrap());
+      expect(calls).toStrictEqual([
+        'verbose: Waiting to connect to MongoDB [mongodb://db-host:27017]',
+        'log: MongoDB connection established',
+      ]);
     });
 
     it('logs the error when connecting fails', async () => {
