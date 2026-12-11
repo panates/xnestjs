@@ -1,4 +1,9 @@
-import { type INestApplication, Injectable, Module } from '@nestjs/common';
+import {
+  type INestApplication,
+  Injectable,
+  Logger,
+  Module,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { expect } from 'expect';
 import {
@@ -150,6 +155,120 @@ describe('StorageModule', () => {
       // @ts-expect-error useFactory is required in StorageModuleAsyncOptions
       const fn = () => StorageModule.forRootAsync({});
       expect(fn).toThrow('useFactory is required');
+    });
+  });
+
+  describe('forRoot without options', () => {
+    const saved: Record<string, string | undefined> = {};
+    const keys = [
+      'STORAGE_PROVIDER',
+      'STORAGE_S3_ENDPOINT',
+      'STORAGE_S3_ACCESS_KEY',
+      'STORAGE_S3_SECRET_KEY',
+    ];
+
+    beforeEach(() => {
+      for (const k of keys) {
+        saved[k] = process.env[k];
+        delete process.env[k];
+      }
+    });
+
+    afterEach(() => {
+      for (const k of keys) {
+        if (saved[k] === undefined) delete process.env[k];
+        else process.env[k] = saved[k];
+      }
+    });
+
+    it('throws when no provider is set in the env', () => {
+      expect(() => StorageModule.forRoot()).toThrow(
+        'You must provide a Storage provider or "STORAGE_PROVIDER" env variable',
+      );
+    });
+
+    it('reads the provider and S3 options from the env', async () => {
+      process.env.STORAGE_PROVIDER = 's3';
+      process.env.STORAGE_S3_ENDPOINT = 'env.host';
+      process.env.STORAGE_S3_ACCESS_KEY = 'accessKey';
+      process.env.STORAGE_S3_SECRET_KEY = 'secretKey';
+      const moduleRef = await Test.createTestingModule({
+        imports: [StorageModule.forRoot()],
+      }).compile();
+      try {
+        const options = moduleRef.get<StorageOptions>(STORAGE_OPTIONS, {
+          strict: false,
+        });
+        expect(options.provider).toBe('s3');
+        expect(options.s3.endPoint).toBe('env.host');
+        expect(
+          moduleRef.get(StorageConnection, { strict: false }),
+        ).toBeInstanceOf(StorageConnection);
+      } finally {
+        await moduleRef.close();
+      }
+    });
+  });
+
+  describe('module options', () => {
+    const s3Options = {
+      provider: 's3' as const,
+      s3: { endPoint: 'play.min.io', accessKey: 'a', secretKey: 'b' },
+    };
+
+    it('registers the connection under a custom token', async () => {
+      const moduleRef = await Test.createTestingModule({
+        imports: [
+          StorageModule.forRoot({ token: 'my-storage', useValue: s3Options }),
+        ],
+      }).compile();
+      try {
+        expect(moduleRef.get('my-storage', { strict: false })).toBeInstanceOf(
+          StorageConnection,
+        );
+        expect(() =>
+          moduleRef.get(StorageConnection, { strict: false }),
+        ).toThrow();
+      } finally {
+        await moduleRef.close();
+      }
+    });
+
+    it('creates a Logger from a context name', async () => {
+      const moduleRef = await Test.createTestingModule({
+        imports: [
+          StorageModule.forRoot({ logger: 'MyStorage', useValue: s3Options }),
+        ],
+      }).compile();
+      try {
+        const logger = moduleRef.get(Logger, { strict: false });
+        expect(logger).toBeInstanceOf(Logger);
+        expect((logger as any).context).toBe('MyStorage');
+      } finally {
+        await moduleRef.close();
+      }
+    });
+
+    it('registers the given Logger instance', async () => {
+      const logger = new Logger('Given');
+      const moduleRef = await Test.createTestingModule({
+        imports: [StorageModule.forRoot({ logger, useValue: s3Options })],
+      }).compile();
+      try {
+        expect(moduleRef.get(Logger, { strict: false })).toBe(logger);
+      } finally {
+        await moduleRef.close();
+      }
+    });
+
+    it('the connection factory rejects an unknown provider', async () => {
+      const dynamicModule = StorageCoreModule.forRoot({ useValue: s3Options });
+      const provider = (dynamicModule.providers as any[]).find(
+        p => p.provide === StorageConnection,
+      );
+      await expect(provider.useFactory({ provider: 'gcs' })).rejects.toThrow(
+        'Unknown Storage provider (gcs)',
+      );
     });
   });
 
