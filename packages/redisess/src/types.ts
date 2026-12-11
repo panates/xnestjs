@@ -26,8 +26,13 @@ export interface RedisessModuleOptions extends BaseModuleOptions {
   /**
    * Session options and the Redis client. Values set here win over
    * environment variables.
+   *
+   * @remarks
+   * When not set, the session options come from environment variables only.
+   * The `SessionManager` still needs a Redis client, so creating it fails
+   * without `client`.
    */
-  useValue: RedisessSessionOptions;
+  useValue?: RedisessSessionOptions;
 }
 
 /**
@@ -38,10 +43,9 @@ export interface RedisessModuleAsyncOptions
   /**
    * Returns the session options and the Redis client, or a promise of them.
    * Gets the providers listed in `inject` as arguments. Values it returns win
-   * over environment variables. Required, even though the type marks it
-   * optional.
+   * over environment variables.
    */
-  useFactory?: (
+  useFactory: (
     ...args: any[]
   ) => Promise<RedisessSessionOptions> | RedisessSessionOptions;
   /**
@@ -72,9 +76,9 @@ interface BaseModuleOptions {
   logger?: LoggerService | string;
 
   /**
-   * When true, the module is registered as a global module.
-   * `RedisessModule` does not re-export the session manager, so set this to
-   * true to inject it into your own providers.
+   * When true, the module is registered as a global module, so every module
+   * can inject the session manager. Without it, providers of the module that
+   * imports `RedisessModule` can inject the session manager.
    */
   global?: boolean;
 }

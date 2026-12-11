@@ -62,12 +62,11 @@ export class RedisessCoreModule implements OnApplicationShutdown {
    * The factory result goes through `getRedisessConfig`, so environment
    * variables fill the fields it does not set.
    *
-   * @param asyncOptions - Module options with `useFactory` and `inject`.
+   * @param asyncOptions - Module options with `useFactory`, `inject` and
+   * `imports`.
    * @returns The dynamic module.
    * @throws AssertionError when `useFactory` is not given.
    */
-  // asyncOptions.imports is not passed to the dynamic module, so providers
-  // listed in inject must be visible without it.
   static forRootAsync(asyncOptions: RedisessModuleAsyncOptions): DynamicModule {
     assert.ok(asyncOptions.useFactory, 'useFactory is required');
     return this._createDynamicModule(asyncOptions, {
@@ -77,7 +76,7 @@ export class RedisessCoreModule implements OnApplicationShutdown {
           provide: REDISESS_SESSION_OPTIONS,
           inject: asyncOptions.inject,
           useFactory: async (...args) => {
-            const opts = await asyncOptions.useFactory!(...args);
+            const opts = await asyncOptions.useFactory(...args);
             return getRedisessConfig(opts, asyncOptions.envPrefix);
           },
         },
@@ -123,6 +122,7 @@ export class RedisessCoreModule implements OnApplicationShutdown {
     return {
       global: opts.global,
       module: RedisessCoreModule,
+      imports: (opts as RedisessModuleAsyncOptions).imports,
       ...metadata,
       providers,
       exports: [REDISESS_SESSION_OPTIONS, token, ...(metadata.exports ?? [])],

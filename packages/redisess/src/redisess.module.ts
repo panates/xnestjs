@@ -22,7 +22,8 @@ export class RedisessModule {
    *
    * @param options - Module options. Session options and the Redis client go
    * in `useValue`.
-   * @returns The dynamic module to put in `imports`.
+   * @returns The dynamic module to put in `imports`. It exports the
+   * session manager, so providers of the importing module can inject it.
    * @throws TypeError when a numeric environment variable is not an integer.
    * When `client` is not a Redis client, application startup fails.
    *
@@ -33,7 +34,6 @@ export class RedisessModule {
    * @Module({
    *   imports: [
    *     RedisessModule.forRoot({
-   *       global: true,
    *       useValue: { client: redis, namespace: 'sessions', ttl: 1800 },
    *     }),
    *   ],
@@ -42,9 +42,11 @@ export class RedisessModule {
    * ```
    */
   static forRoot(options: RedisessModuleOptions): DynamicModule {
+    const core = RedisessCoreModule.forRoot(options);
     return {
       module: RedisessModule,
-      imports: [RedisessCoreModule.forRoot(options)],
+      imports: [core],
+      exports: [core],
     };
   }
 
@@ -54,7 +56,8 @@ export class RedisessModule {
    *
    * @param options - Module options. `useFactory` returns the session options
    * and the Redis client.
-   * @returns The dynamic module to put in `imports`.
+   * @returns The dynamic module to put in `imports`. It exports the
+   * session manager, so providers of the importing module can inject it.
    * @throws AssertionError when `useFactory` is not given.
    *
    * @example
@@ -62,7 +65,7 @@ export class RedisessModule {
    * @Module({
    *   imports: [
    *     RedisessModule.forRootAsync({
-   *       global: true,
+   *       imports: [ConfigModule],
    *       inject: [ConfigService],
    *       useFactory: (config: ConfigService) => ({
    *         client: new Redis(config.get<string>('REDIS_URL')),
@@ -75,9 +78,11 @@ export class RedisessModule {
    * ```
    */
   static forRootAsync(options: RedisessModuleAsyncOptions): DynamicModule {
+    const core = RedisessCoreModule.forRootAsync(options);
     return {
       module: RedisessModule,
-      imports: [RedisessCoreModule.forRootAsync(options)],
+      imports: [core],
+      exports: [core],
     };
   }
 }

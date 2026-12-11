@@ -19,12 +19,13 @@ yarn add @xnestjs/redisess
 
 ### Register sync
 
-An example of nestjs module that import the @xnestjs/mongodb
+An example of nestjs module that import the @xnestjs/redisess
 
 ```ts
 // module.ts
 import { Module } from '@nestjs/common';
 import { RedisessModule } from '@xnestjs/redisess';
+import { Redis } from 'ioredis';
 
 const client = new Redis();
 
@@ -43,19 +44,22 @@ export class MyModule {}
 
 ### Register async
 
-An example of nestjs module that import the @xnestjs/mongodb async
+An example of nestjs module that import the @xnestjs/redisess async
 
 ```ts
 // module.ts
 import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { RedisessModule } from '@xnestjs/redisess';
+import { Redis } from 'ioredis';
 
 const client = new Redis();
 
 @Module({
   imports: [
     RedisessModule.forRootAsync({
-      inject: [ConfigModule],
+      imports: [ConfigModule],
+      inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
         client,
         namespace: config.get('SESSION_NAMESPACE'),
@@ -65,6 +69,9 @@ const client = new Redis();
 })
 export class MyModule {}
 ```
+
+The module exports the `SessionManager`, so providers of the module that imports `RedisessModule` can inject it.
+Set `global: true` to inject it in every module.
 
 ## Environment Variables
 
