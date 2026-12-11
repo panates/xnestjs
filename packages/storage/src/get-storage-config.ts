@@ -3,6 +3,23 @@ import { clone } from '@jsopen/objects';
 import { toBoolean, toInt } from 'putil-varhelpers';
 import type { StorageOptions } from './types.js';
 
+/**
+ * Builds the storage options from the given options and env variables.
+ * A field that is set in `moduleOptions` wins over its env variable.
+ * The input object is not changed.
+ *
+ * @param moduleOptions - Options to start from. Missing fields are read from env.
+ * @param prefix - Prefix of the env variable names. `STORAGE_` by default.
+ * @returns A new options object.
+ * @throws Error if no provider is given in options or in the provider env
+ * variable (`STORAGE_PROVIDER` with the default prefix), or if the provider is
+ * not `s3`.
+ * @example
+ * ```ts
+ * // Reads STORAGE_PROVIDER, STORAGE_S3_ENDPOINT and the other S3 variables
+ * const options = getStorageConfig({});
+ * ```
+ */
 export function getStorageConfig(
   moduleOptions: Partial<StorageOptions>,
   prefix: string = 'STORAGE_',

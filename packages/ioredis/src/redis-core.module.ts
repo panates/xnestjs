@@ -26,9 +26,21 @@ import { isClusterOptions, isStandaloneOptions } from './utils.js';
 
 const CLIENT_TOKEN = Symbol('CLIENT_TOKEN');
 
+/**
+ * Module behind `RedisModule`. It creates the {@link RedisClient}, connects it
+ * at startup and closes it at shutdown. Import `RedisModule` instead of this
+ * class.
+ */
 export class RedisCoreModule
   implements OnApplicationBootstrap, OnApplicationShutdown
 {
+  /**
+   * Builds the module from options known at startup. Values not set in
+   * `useValue` are read from environment variables.
+   *
+   * @param moduleOptions - Module and connection options.
+   * @returns The dynamic module.
+   */
   static forRoot(moduleOptions: RedisModuleOptions): DynamicModule {
     const connectionOptions = getRedisConfig(
       moduleOptions.useValue,
@@ -44,6 +56,14 @@ export class RedisCoreModule
     });
   }
 
+  /**
+   * Builds the module from connection options that `useFactory` returns.
+   * Values the factory does not set are read from environment variables.
+   *
+   * @param asyncOptions - Module options with the factory.
+   * @returns The dynamic module.
+   * @throws `AssertionError` when `useFactory` is not given.
+   */
   static forRootAsync(asyncOptions: RedisAsyncModuleOptions): DynamicModule {
     assert.ok(asyncOptions.useFactory, 'useFactory is required');
     return this._createDynamicModule(asyncOptions, {
@@ -62,7 +82,7 @@ export class RedisCoreModule
 
   private static _createDynamicModule(
     opts: RedisModuleOptions | RedisAsyncModuleOptions,
-    metadata: Partial<DynamicModule>,
+    metadata: Partial<DynamicModule> & { providers: Provider[] },
   ) {
     const token = opts.token ?? RedisClient;
     const providers: Provider[] = [
@@ -93,7 +113,7 @@ export class RedisCoreModule
       imports: (opts as RedisAsyncModuleOptions).imports,
       ...metadata,
       providers: [
-        ...(metadata.providers ?? []),
+        ...metadata.providers,
         ...providers,
         {
           provide: IOREDIS_MODULE_TOKEN,
@@ -137,10 +157,6 @@ export class RedisCoreModule
     return client;
   }
 
-  /**
-   *
-   * @constructor
-   */
   constructor(
     @Inject(CLIENT_TOKEN) protected client: RedisClient,
     @Inject(IOREDIS_CONNECTION_OPTIONS)
@@ -150,6 +166,12 @@ export class RedisCoreModule
     this.logger = logger || new Logger('Redis');
   }
 
+  /**
+   * Connects to Redis and checks the connection with `PING`, unless
+   * `lazyConnect` is set. Logs the hosts it connects to.
+   *
+   * @throws The connection error, which stops the application from starting.
+   */
   async onApplicationBootstrap() {
     const opts = this.connectionOptions;
     if (opts.lazyConnect) return;
@@ -187,6 +209,9 @@ export class RedisCoreModule
     }
   }
 
+  /**
+   * Closes the Redis connection. Errors while closing are ignored.
+   */
   async onApplicationShutdown() {
     try {
       await this.client.quit();

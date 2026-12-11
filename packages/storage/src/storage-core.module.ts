@@ -12,11 +12,17 @@ import type {
   StorageOptions,
 } from './types.js';
 
-const CLIENT_TOKEN = Symbol('CLIENT_TOKEN');
-
+/**
+ * Internal module that registers the storage connection.
+ * Use `StorageModule` in your application instead.
+ */
 export class StorageCoreModule {
   /**
-   * Configures and returns a dynamic module
+   * Creates the module from static options. Env variables are read right away.
+   *
+   * @param moduleOptions - Module and connection options.
+   * @returns The dynamic module.
+   * @throws Error if the provider is missing or not supported.
    */
   static forRoot(moduleOptions: StorageModuleOptions): DynamicModule {
     const connectionOptions = getStorageConfig(
@@ -35,9 +41,15 @@ export class StorageCoreModule {
   }
 
   /**
-   * Configures and returns an async dynamic module
+   * Creates the module with options from a factory. Env variables are read when
+   * the factory has run, during application start.
+   *
+   * @param asyncOptions - Module options and the options factory.
+   * @returns The dynamic module.
+   * @throws AssertionError if `useFactory` is missing.
    */
   static forRootAsync(asyncOptions: StorageModuleAsyncOptions): DynamicModule {
+    // useFactory is required by the type; this check is for JavaScript callers.
     assert.ok(asyncOptions.useFactory, 'useFactory is required');
     return this._createDynamicModule(asyncOptions, {
       global: asyncOptions.global,
@@ -46,7 +58,7 @@ export class StorageCoreModule {
           provide: STORAGE_OPTIONS,
           inject: asyncOptions.inject,
           useFactory: async (...args) => {
-            const opts = await asyncOptions.useFactory!(...args);
+            const opts = await asyncOptions.useFactory(...args);
             return getStorageConfig(opts, asyncOptions.envPrefix);
           },
         },
@@ -56,11 +68,11 @@ export class StorageCoreModule {
 
   private static _createDynamicModule(
     opts: StorageModuleOptions | StorageModuleAsyncOptions,
-    metadata: Partial<DynamicModule>,
+    metadata: Partial<DynamicModule> & { providers: Provider[] },
   ) {
     const token = opts.token ?? StorageConnection;
     const providers: Provider[] = [
-      ...(metadata.providers ?? []),
+      ...metadata.providers,
       {
         provide: token,
         inject: [STORAGE_OPTIONS],
@@ -72,15 +84,11 @@ export class StorageCoreModule {
               (storageOptions as S3StorageOptions).s3,
             );
           }
-          /** istanbul ignore next */
+          /* c8 ignore next */
           throw new Error(
             `Unknown Storage provider (${storageOptions.provider})`,
           );
         },
-      },
-      {
-        provide: CLIENT_TOKEN,
-        useExisting: token,
       },
       {
         provide: Logger,

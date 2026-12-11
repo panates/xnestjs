@@ -8,6 +8,30 @@ import type {
 } from './types.js';
 import { isClusterOptions } from './utils.js';
 
+/**
+ * Fills the connection options from environment variables. A value given in
+ * `options` always wins over the environment. The input is not changed; a copy
+ * is returned.
+ *
+ * Without a `host`, a `nodes` list or a `<prefix>HOST` variable, a set
+ * `<prefix>NODES` variable makes it a cluster connection. Otherwise a standalone
+ * connection gets `host` from `<prefix>HOST` (`localhost` when not set) and
+ * `port` from `<prefix>PORT` (6379 when not set). Both kinds read `DB` (0 when
+ * not set), `USERNAME`, `PASSWORD`, `AUTO_RESUBSCRIBE`, `RECONNECT_ON_ERROR`,
+ * `CONNECT_TIMEOUT`, `SOCKET_TIMEOUT`, `KEEP_ALIVE`, `NO_DELAY`,
+ * `CONNECTION_NAME`, `MAX_RETRIES_PER_REQUEST` and `LAZY_CONNECT` (false when not
+ * set). For a cluster these go into `redisOptions`, except `lazyConnect`.
+ *
+ * @param options - Connection options set in code.
+ * @param prefix - Prefix of the environment variable names.
+ * @returns The connection options with the environment values filled in.
+ * @example
+ * ```ts
+ * // with CACHE_HOST=redis.local in the environment
+ * const options = getRedisConfig({ port: 6380 }, 'CACHE_');
+ * // { host: 'redis.local', port: 6380, db: 0, ... }
+ * ```
+ */
 export function getRedisConfig(
   options?: RedisStandaloneConnectionOptions | RedisClusterConnectionOptions,
   prefix: string = 'REDIS_',
@@ -16,10 +40,18 @@ export function getRedisConfig(
   const out = clone(options || {});
   let redisOptions: RedisOptions;
 
+  // REDIS_NODES turns a connection without a host into a cluster connection
+  const envNodes = env[prefix + 'NODES'];
+  if (
+    envNodes &&
+    !isClusterOptions(out) &&
+    !(out as RedisStandaloneConnectionOptions).host &&
+    !env[prefix + 'HOST']
+  ) {
+    (out as RedisClusterConnectionOptions).nodes = envNodes.split(/\s*,\s*/);
+  }
   if (isClusterOptions(out)) {
     redisOptions = out.redisOptions = out.redisOptions || {};
-    out.nodes =
-      out.nodes ?? (env[prefix + 'NODES'] || 'localhost:6379').split(/\s*,\s*/);
   } else {
     redisOptions = out;
     out.host = out.host ?? env[prefix + 'HOST'] ?? 'localhost';

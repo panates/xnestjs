@@ -1,16 +1,19 @@
+# Dependencies
 node_modules
-/build
+
+# Build output
+build/
 /dist
-/packages/*/coverage
+packages/*/build
 /packages/*/dist
-/packages/*/build
 .nx/
 *.tsbuildinfo
 .npmrc
 
-# environment variables
+# Environment variables: only an example file is committed
 .env
-.development.env
+.env.*
+!.env.example
 
 # Logs
 logs
@@ -27,6 +30,14 @@ lerna-debug.log*
 /coverage
 /reports
 /.nyc_output
+/packages/*/coverage
+
+# Claude Code: .claude/settings.json is shared and committed, these are local
+# (.claude/local/ holds the handoff note between sessions)
+.claude/settings.local.json
+.claude/worktrees/
+.claude/local/
+graphify-out
 
 # IDEs and editors
 /.idea

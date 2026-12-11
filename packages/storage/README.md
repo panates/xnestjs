@@ -1,6 +1,11 @@
 # @xnestjs/storage
 
-NestJS extension library for Storage solutions (S3,GS)
+NestJS extension library for file storage on Amazon S3 and S3-compatible servers (such as MinIO)
+
+[![NPM Version][npm-image]][npm-url]
+[![NPM Downloads][downloads-image]][downloads-url]
+[![CI Tests][ci-test-image]][ci-test-url]
+[![Test Coverage][coveralls-image]][coveralls-url]
 
 ## Install
 
@@ -42,17 +47,19 @@ export class MyModule {}
 
 ### Register async
 
-An example of nestjs module that import the @xnestjs/mongodb async
+An example of nestjs module that import the @xnestjs/storage async
 
 ```ts
 // module.ts
 import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { StorageModule } from '@xnestjs/storage';
 
 @Module({
   imports: [
     StorageModule.forRootAsync({
-      inject: [ConfigModule],
+      imports: [ConfigModule],
+      inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
         provider: 's3',
         s3: {
@@ -81,7 +88,7 @@ All environment variables starts with prefix (STORAGE\_). This can be configured
 | Environment Variable     | Type    | Default | Description     |
 | ------------------------ | ------- | ------- | --------------- |
 | STORAGE_S3_ENDPOINT      | String  |         | S3 Endpoint URL |
-| STORAGE_S3_SECRET_KEY    | String  |         |                 |
+| STORAGE_S3_ACCESS_KEY    | String  |         |                 |
 | STORAGE_S3_SSL           | Boolean |         |                 |
 | STORAGE_S3_PORT          | Number  |         |                 |
 | STORAGE_S3_SESSION_TOKEN | String  |         |                 |
@@ -91,3 +98,12 @@ All environment variables starts with prefix (STORAGE\_). This can be configured
 | STORAGE_S3_ACC_ENDPOINT  | String  |         |                 |
 
 <!--- END env --->
+
+[npm-image]: https://img.shields.io/npm/v/@xnestjs/storage
+[npm-url]: https://npmjs.org/package/@xnestjs/storage
+[downloads-image]: https://img.shields.io/npm/dm/@xnestjs/storage.svg
+[downloads-url]: https://npmjs.org/package/@xnestjs/storage
+[ci-test-image]: https://github.com/panates/xnestjs/actions/workflows/test.yml/badge.svg
+[ci-test-url]: https://github.com/panates/xnestjs/actions/workflows/test.yml
+[coveralls-image]: https://img.shields.io/coveralls/panates/xnestjs/main.svg
+[coveralls-url]: https://coveralls.io/r/panates/xnestjs
