@@ -21,14 +21,14 @@ export class RabbitmqModule {
    * Registers a RabbitMQ connection with options known at import time.
    *
    * @param options - Module options. Connection options go in `useValue`.
-   * @returns The dynamic module to put in `imports`.
+   * @returns The dynamic module to put in `imports`. It exports the client,
+   * so providers of the importing module can inject it.
    *
    * @example
    * ```ts
    * @Module({
    *   imports: [
    *     RabbitmqModule.forRoot({
-   *       global: true,
    *       useValue: { hosts: ['localhost:5672'], username: 'guest' },
    *     }),
    *   ],
@@ -37,9 +37,11 @@ export class RabbitmqModule {
    * ```
    */
   static forRoot(options: RabbitmqModuleOptions): DynamicModule {
+    const core = RabbitmqCoreModule.forRoot(options);
     return {
       module: RabbitmqModule,
-      imports: [RabbitmqCoreModule.forRoot(options)],
+      imports: [core],
+      exports: [core],
     };
   }
 
@@ -49,7 +51,8 @@ export class RabbitmqModule {
    *
    * @param options - Module options. `useFactory` returns the connection
    * options.
-   * @returns The dynamic module to put in `imports`.
+   * @returns The dynamic module to put in `imports`. It exports the client,
+   * so providers of the importing module can inject it.
    * @throws AssertionError when `useFactory` is not given.
    *
    * @example
@@ -57,7 +60,6 @@ export class RabbitmqModule {
    * @Module({
    *   imports: [
    *     RabbitmqModule.forRootAsync({
-   *       global: true,
    *       imports: [ConfigModule],
    *       inject: [ConfigService],
    *       useFactory: (config: ConfigService) => ({
@@ -71,9 +73,11 @@ export class RabbitmqModule {
    * ```
    */
   static forRootAsync(options: RabbitmqModuleAsyncOptions): DynamicModule {
+    const core = RabbitmqCoreModule.forRootAsync(options);
     return {
       module: RabbitmqModule,
-      imports: [RabbitmqCoreModule.forRootAsync(options)],
+      imports: [core],
+      exports: [core],
     };
   }
 }

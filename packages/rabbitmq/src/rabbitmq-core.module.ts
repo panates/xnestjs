@@ -92,9 +92,9 @@ export class RabbitmqCoreModule
     metadata: Partial<DynamicModule>,
   ) {
     const token = opts.token ?? RmqClient;
-    // const name = typeof token === 'string' ? token : 'RabbitMQ';
     const logger =
       typeof opts.logger === 'string' ? new Logger(opts.logger) : opts.logger;
+    const errorLogger = logger ?? new Logger('RabbitMQ');
     const providers: Provider[] = [
       ...(metadata.providers ?? []),
       {
@@ -114,12 +114,14 @@ export class RabbitmqCoreModule
         inject: [RMQ_CONNECTION_OPTIONS],
         useFactory: async (connectionOptions: RabbitmqConnectionOptions) => {
           const client = new RmqClient(connectionOptions);
+          // rabbitmq-client emits 'error' without checking for listeners, so
+          // always listen, or a connection failure becomes an uncaught error.
+          client.on('error', err => {
+            errorLogger.error('RabbitMQ connection error: ' + err?.message);
+          });
           if (logger) {
             client.on('connection', () => {
               logger.log('RabbitMQ client connected');
-            });
-            client.on('error', err => {
-              logger.error('RabbitMQ connection error: ' + err?.message);
             });
           }
           return client;
@@ -152,11 +154,10 @@ export class RabbitmqCoreModule
    *
    * @returns A promise that resolves when the connection is made, or at once
    * when `lazyConnect` is true.
-   * @throws Error when the connection is not made within 10 seconds. The
-   * connection is then closed and application startup stops.
+   * @throws Error when the connection is not made within `connectionTimeout`
+   * milliseconds (10 seconds when it is not set). The connection is then
+   * closed and application startup stops.
    */
-  // onConnect() is called without a timeout, so the connectionTimeout option
-  // does not change the 10 second wait.
   async onApplicationBootstrap() {
     const options = this.connectionOptions;
     if (options.lazyConnect || !options.hosts?.length) return;
@@ -167,7 +168,7 @@ export class RabbitmqCoreModule
     }, 1000);
     Logger.flush();
     await this.client
-      .onConnect()
+      .onConnect(options.connectionTimeout)
       .catch(e => {
         clearTimeout(logTimer);
         this.logger?.error('RabbitMQ connection failed: ' + e.message);

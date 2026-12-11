@@ -55,8 +55,8 @@ export interface RabbitmqConnectionOptions extends Pick<
    *
    * @remarks
    * The client still starts connecting as soon as it is created. Without this
-   * option, startup waits up to 10 seconds for the connection and fails if
-   * it is not made.
+   * option, startup waits for the connection up to `connectionTimeout`
+   * milliseconds (10 seconds when it is not set) and fails if it is not made.
    */
   lazyConnect?: boolean;
 }
@@ -115,15 +115,15 @@ interface BaseModuleOptions {
    *
    * @remarks
    * When set, the module logs each connect and each connection error. When
-   * not set, the module adds no `error` listener to the client. Add your own:
-   * a Node.js event emitter throws an `error` event that has no listener.
+   * not set, connection errors are logged through a NestJS `Logger` with the
+   * `RabbitMQ` context, and connects are not logged.
    */
   logger?: LoggerService | string;
 
   /**
-   * When true, the module is registered as a global module.
-   * `RabbitmqModule` does not re-export the client, so set this to true to
-   * inject the client into your own providers.
+   * When true, the module is registered as a global module, so every module
+   * can inject the client. Without it, providers of the module that imports
+   * `RabbitmqModule` can inject the client.
    */
   global?: boolean;
 }
