@@ -143,8 +143,9 @@ export interface SharedLock extends Lock {
 
   /**
    * Waits for the lock. A holder in this process that already has it lets the
-   * call return at once and only counts the new holder. Call `release()` once
-   * for each `acquire()`.
+   * call return at once and only counts the new holder. While another call in
+   * this process still waits for Redis, this one waits for the same call and
+   * gets its result. Call `release()` once for each `acquire()`.
    *
    * @throws `TimeoutError` from redis-semaphore when the lock is not free within
    * `acquireTimeout`.
@@ -161,6 +162,28 @@ export interface SharedLock extends Lock {
    * `acquireTimeout`, or what `callback` throws.
    */
   acquire(callback: () => any): Promise<any>;
+
+  /**
+   * Takes the lock if it is free, without waiting for it. A holder in this
+   * process that already has it makes the call return `true` at once and only
+   * counts the new holder. While another call in this process still waits for
+   * Redis, this one waits for the same call and gets its result. Call
+   * `release()` once for each `tryAcquire()` that returns `true`.
+   *
+   * @returns `true` when the lock is held, `false` when another process has it.
+   */
+  tryAcquire(): Promise<boolean>;
+
+  /**
+   * Takes the lock if it is free, runs `callback` and releases the lock, also
+   * when the callback throws. Does not run `callback` when another process has
+   * the lock.
+   *
+   * @param callback - Function to run while the lock is held.
+   * @returns What `callback` returns, or `false` when the lock is taken.
+   * @throws What `callback` throws.
+   */
+  tryAcquire(callback: () => any): Promise<any>;
 
   /**
    * Gives back one hold. The last one releases the lock in Redis. Does nothing

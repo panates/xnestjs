@@ -5,7 +5,8 @@ import type { RedisAsyncModuleOptions, RedisModuleOptions } from './types.js';
 /**
  * NestJS module that creates a {@link RedisClient} for a standalone Redis
  * server or a Redis cluster. Values not set in the options are read from
- * environment variables (see {@link getRedisConfig}).
+ * environment variables (see {@link getRedisConfig}). The module exports the
+ * client, so providers of the module that imports it can inject it.
  */
 @Module({})
 export class RedisModule {
@@ -24,9 +25,11 @@ export class RedisModule {
    * ```
    */
   static forRoot(options?: RedisModuleOptions): DynamicModule {
+    const core = RedisCoreModule.forRoot(options || {});
     return {
       module: RedisModule,
-      imports: [RedisCoreModule.forRoot(options || {})],
+      imports: [core],
+      exports: [core],
     };
   }
 
@@ -55,9 +58,11 @@ export class RedisModule {
    * ```
    */
   static forRootAsync(options: RedisAsyncModuleOptions): DynamicModule {
+    const core = RedisCoreModule.forRootAsync(options);
     return {
       module: RedisModule,
-      imports: [RedisCoreModule.forRootAsync(options)],
+      imports: [core],
+      exports: [core],
     };
   }
 }

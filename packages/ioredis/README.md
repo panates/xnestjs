@@ -67,12 +67,14 @@ An example of nestjs module that creates RedisClient with standalone connection 
 ```ts
 // module.ts
 import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { RedisModule } from '@xnestjs/ioredis';
 
 @Module({
   imports: [
-    ElasticsearchModule.forRootAsync({
-      inject: [ConfigModule],
+    RedisModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
         host: config.get('REDIS_HOST'),
       }),
@@ -89,14 +91,16 @@ An example of nestjs module that creates RedisClient with cluster connection asy
 ```ts
 // module.ts
 import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { RedisModule } from '@xnestjs/ioredis';
 
 @Module({
   imports: [
-    ElasticsearchModule.forRootAsync({
-      inject: [ConfigModule],
+    RedisModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
-        nodes: config.get('REDIS_NODES'),
+        nodes: config.get<string>('REDIS_NODES', '').split(','),
       }),
     }),
   ],

@@ -1,5 +1,10 @@
-import type { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import {
+  type INestApplication,
+  Inject,
+  Injectable,
+  Module,
+} from '@nestjs/common';
+import { Test, type TestingModule } from '@nestjs/testing';
 import { expect } from 'expect';
 import { Cluster, Redis } from 'ioredis';
 import { RedisClient, RedisModule } from '../src/index.js';
@@ -185,5 +190,82 @@ describe('RedisModule', () => {
     expect(redisClient.standalone?.options.port).toStrictEqual(1234);
     expect(redisClient.standalone?.options.db).toStrictEqual(2);
     expect(redisClient.standalone?.options.tls).toStrictEqual(true);
+  });
+
+  describe('injection in a consumer module', () => {
+    @Injectable()
+    class Consumer {
+      constructor(@Inject(RedisClient) readonly client: RedisClient) {}
+    }
+
+    const CONFIG = Symbol('CONFIG');
+
+    @Module({
+      providers: [{ provide: CONFIG, useValue: { host: 'config-host' } }],
+      exports: [CONFIG],
+    })
+    class ConfigModule {}
+
+    let moduleRef: TestingModule | undefined;
+
+    afterEach(async () => {
+      await moduleRef?.close();
+      moduleRef = undefined;
+    });
+
+    it('forRoot - injects the client in a provider of the importing module', async () => {
+      @Module({
+        imports: [
+          RedisModule.forRoot({
+            useValue: { host: 'localhost', lazyConnect: true },
+          }),
+        ],
+        providers: [Consumer],
+      })
+      class ConsumerModule {}
+
+      moduleRef = await Test.createTestingModule({
+        imports: [ConsumerModule],
+      }).compile();
+      const client = moduleRef.get(Consumer).client;
+      expect(client).toBeInstanceOf(RedisClient);
+      expect(client).toBe(moduleRef.get(RedisClient, { strict: false }));
+    });
+
+    it('forRootAsync - injects the client in a provider of the importing module', async () => {
+      @Module({
+        imports: [
+          RedisModule.forRootAsync({
+            useFactory: () => ({ host: 'localhost', lazyConnect: true }),
+          }),
+        ],
+        providers: [Consumer],
+      })
+      class ConsumerModule {}
+
+      moduleRef = await Test.createTestingModule({
+        imports: [ConsumerModule],
+      }).compile();
+      const client = moduleRef.get(Consumer).client;
+      expect(client).toBeInstanceOf(RedisClient);
+      expect(client).toBe(moduleRef.get(RedisClient, { strict: false }));
+    });
+
+    it('forRootAsync - the factory injects a provider of a module in imports', async () => {
+      moduleRef = await Test.createTestingModule({
+        imports: [
+          RedisModule.forRootAsync({
+            imports: [ConfigModule],
+            inject: [CONFIG],
+            useFactory: (config: { host: string }) => ({
+              host: config.host,
+              lazyConnect: true,
+            }),
+          }),
+        ],
+      }).compile();
+      const client = moduleRef.get(RedisClient, { strict: false });
+      expect(client.standalone?.options.host).toStrictEqual('config-host');
+    });
   });
 });
