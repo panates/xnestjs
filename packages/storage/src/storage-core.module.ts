@@ -68,11 +68,11 @@ export class StorageCoreModule {
 
   private static _createDynamicModule(
     opts: StorageModuleOptions | StorageModuleAsyncOptions,
-    metadata: Partial<DynamicModule>,
+    metadata: Partial<DynamicModule> & { providers: Provider[] },
   ) {
     const token = opts.token ?? StorageConnection;
     const providers: Provider[] = [
-      ...(metadata.providers ?? []),
+      ...metadata.providers,
       {
         provide: token,
         inject: [STORAGE_OPTIONS],

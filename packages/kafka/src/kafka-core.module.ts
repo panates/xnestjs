@@ -91,13 +91,13 @@ export class KafkaCoreModule
 
   private static _createDynamicModule(
     opts: KafkaModuleOptions | KafkaModuleAsyncOptions,
-    metadata: Partial<DynamicModule>,
+    metadata: Partial<DynamicModule> & { providers: Provider[] },
   ) {
     const token = opts.token ?? Kafka;
     const logger =
       typeof opts.logger === 'string' ? new Logger(opts.logger) : opts.logger;
     const providers: Provider[] = [
-      ...(metadata.providers ?? []),
+      ...metadata.providers,
       {
         provide: Logger,
         useValue: logger,

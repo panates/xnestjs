@@ -82,7 +82,7 @@ export class RedisCoreModule
 
   private static _createDynamicModule(
     opts: RedisModuleOptions | RedisAsyncModuleOptions,
-    metadata: Partial<DynamicModule>,
+    metadata: Partial<DynamicModule> & { providers: Provider[] },
   ) {
     const token = opts.token ?? RedisClient;
     const providers: Provider[] = [
@@ -113,7 +113,7 @@ export class RedisCoreModule
       imports: (opts as RedisAsyncModuleOptions).imports,
       ...metadata,
       providers: [
-        ...(metadata.providers ?? []),
+        ...metadata.providers,
         ...providers,
         {
           provide: IOREDIS_MODULE_TOKEN,

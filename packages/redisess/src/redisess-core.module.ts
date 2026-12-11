@@ -86,11 +86,11 @@ export class RedisessCoreModule implements OnApplicationShutdown {
 
   private static _createDynamicModule(
     opts: RedisessModuleOptions | RedisessModuleAsyncOptions,
-    metadata: Partial<DynamicModule>,
+    metadata: Partial<DynamicModule> & { providers: Provider[] },
   ) {
     const token = opts.token ?? SessionManager;
     const providers: Provider[] = [
-      ...(metadata.providers ?? []),
+      ...metadata.providers,
       {
         provide: token,
         inject: [REDISESS_SESSION_OPTIONS],

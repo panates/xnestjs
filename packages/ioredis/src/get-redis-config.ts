@@ -52,8 +52,6 @@ export function getRedisConfig(
   }
   if (isClusterOptions(out)) {
     redisOptions = out.redisOptions = out.redisOptions || {};
-    out.nodes =
-      out.nodes ?? (env[prefix + 'NODES'] || 'localhost:6379').split(/\s*,\s*/);
   } else {
     redisOptions = out;
     out.host = out.host ?? env[prefix + 'HOST'] ?? 'localhost';

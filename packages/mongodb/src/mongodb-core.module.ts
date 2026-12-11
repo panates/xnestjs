@@ -81,12 +81,12 @@ export class MongodbCoreModule
 
   private static _createDynamicModule(
     opts: MongodbModuleOptions | MongodbModuleAsyncOptions,
-    metadata: Partial<DynamicModule>,
+    metadata: Partial<DynamicModule> & { providers: Provider[] },
   ) {
     const token = opts.token ?? MongoClient;
     const dbToken = opts.dbToken ?? Db;
     const providers: Provider[] = [
-      ...(metadata.providers ?? []),
+      ...metadata.providers,
       {
         provide: token,
         inject: [MONGODB_CONNECTION_OPTIONS],

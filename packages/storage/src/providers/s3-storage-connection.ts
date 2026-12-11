@@ -46,7 +46,7 @@ export class S3StorageConnection extends StorageConnection {
     source: Buffer | Readable | string,
     options?: PutObjectOptions,
   ): Promise<void> {
-    const meta = options ? updateMetadata(options?.metadata, options) : {};
+    const meta = options ? updateMetadata(options.metadata, options) : {};
     if (typeof source === 'string')
       await this._client.fPutObject(bucketName, objectName, source, meta);
     else
@@ -165,7 +165,6 @@ export class S3StorageConnection extends StorageConnection {
 }
 
 function updateMetadata(meta: any, options: PutObjectOptions): any {
-  if (!options) return meta;
   const newMeta = { ...meta };
   if (options.contentType) {
     removeKey(newMeta, 'content-type');

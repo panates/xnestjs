@@ -89,14 +89,14 @@ export class RabbitmqCoreModule
 
   private static _createDynamicModule(
     opts: RabbitmqModuleOptions | RabbitmqModuleAsyncOptions,
-    metadata: Partial<DynamicModule>,
+    metadata: Partial<DynamicModule> & { providers: Provider[] },
   ) {
     const token = opts.token ?? RmqClient;
     const logger =
       typeof opts.logger === 'string' ? new Logger(opts.logger) : opts.logger;
     const errorLogger = logger ?? new Logger('RabbitMQ');
     const providers: Provider[] = [
-      ...(metadata.providers ?? []),
+      ...metadata.providers,
       {
         provide: Logger,
         useValue: logger,

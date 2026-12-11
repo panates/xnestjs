@@ -85,7 +85,7 @@ export class ElasticsearchCoreModule
 
   private static _createDynamicModule(
     opts: ElasticsearchModuleOptions | ElasticsearchModuleAsyncOptions,
-    metadata: Partial<DynamicModule>,
+    metadata: Partial<DynamicModule> & { providers: Provider[] },
   ) {
     const token = opts.token ?? ElasticsearchService;
     const logger =
