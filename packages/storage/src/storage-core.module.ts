@@ -80,9 +80,8 @@ export class StorageCoreModule {
           storageOptions: StorageOptions,
         ): Promise<S3StorageConnection> => {
           if (storageOptions.provider === 's3') {
-            return new S3StorageConnection(
-              (storageOptions as S3StorageOptions).s3,
-            );
+            const s3Options = storageOptions as S3StorageOptions;
+            return new S3StorageConnection(s3Options.s3, s3Options.partSize);
           }
           /* c8 ignore next */
           throw new Error(

@@ -1,147 +1,312 @@
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { S3Client } from '@aws-sdk/client-s3';
 import { expect } from 'expect';
 import { S3StorageConnection } from '../src/providers/s3-storage-connection.js';
 
-/** Builds a connection whose minio client is replaced by a recorder. */
-function createConnection(statResult?: any) {
-  const calls: [string, any[]][] = [];
-  const connection = new S3StorageConnection({
-    endPoint: 'localhost',
-    port: 9000,
-    useSSL: false,
-    accessKey: 'access',
-    secretKey: 'secret',
-  });
-  const record =
-    (name: string, result?: any) =>
-    async (...args: any[]) => {
-      calls.push([name, args]);
-      return result;
-    };
-  (connection as any)._client = {
-    fPutObject: record('fPutObject'),
-    putObject: record('putObject'),
-    statObject: record('statObject', statResult),
-    removeObject: record('removeObject'),
-    fGetObject: record('fGetObject'),
-    getObject: record('getObject', 'stream'),
-    presignedGetObject: record('presignedGetObject', 'https://signed'),
+interface RecordedRequest {
+  method: string;
+  path: string;
+  query: Record<string, any>;
+  headers: Record<string, string>;
+  body: Buffer;
+}
+
+interface FakeResponse {
+  statusCode?: number;
+  headers?: Record<string, string>;
+  body?: string | Buffer;
+}
+
+async function readBody(body: any): Promise<Buffer> {
+  if (body == null) return Buffer.alloc(0);
+  if (typeof body === 'string' || body instanceof Uint8Array)
+    return Buffer.from(body as any);
+  const chunks: Buffer[] = [];
+  for await (const chunk of body) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks);
+}
+
+/**
+ * Builds a connection with a real S3Client whose HTTP layer is replaced, so
+ * the requests the AWS SDK sends can be checked.
+ */
+function createConnection(
+  respond: (req: RecordedRequest) => FakeResponse = () => ({}),
+  partSize?: number,
+) {
+  const requests: RecordedRequest[] = [];
+  const requestHandler = {
+    async handle(request: any) {
+      const recorded: RecordedRequest = {
+        method: request.method,
+        path: request.path,
+        query: request.query ?? {},
+        headers: request.headers,
+        body: await readBody(request.body),
+      };
+      requests.push(recorded);
+      const res = respond(recorded);
+      return {
+        response: {
+          statusCode: res.statusCode ?? 200,
+          headers: res.headers ?? {},
+          body: Readable.from([Buffer.from(res.body ?? '')]),
+        },
+      };
+    },
+    updateHttpClientConfig() {},
+    httpHandlerConfigs: () => ({}),
   };
-  return { connection, calls };
+  const connection = new S3StorageConnection(
+    {
+      region: 'us-east-1',
+      endpoint: 'http://s3.test:9000',
+      forcePathStyle: true,
+      credentials: { accessKeyId: 'access', secretAccessKey: 'secret' },
+      requestHandler: requestHandler as any,
+    },
+    partSize,
+  );
+  return { connection, requests };
 }
 
 describe('S3StorageConnection', () => {
-  it('keeps its provider and config', () => {
-    const { connection } = createConnection();
+  it('builds an AWS SDK S3Client from the config', async () => {
+    const { connection } = createConnection(undefined, 6 * 1024 * 1024);
     expect(connection.provider).toStrictEqual('s3');
-    expect(connection.config.endPoint).toStrictEqual('localhost');
+    expect(connection.client).toBeInstanceOf(S3Client);
+    expect(connection.config.endpoint).toStrictEqual('http://s3.test:9000');
+    expect(connection.partSize).toStrictEqual(6 * 1024 * 1024);
+    expect(await connection.client.config.region()).toStrictEqual('us-east-1');
   });
 
-  it('uploads a file path with fPutObject and other sources with putObject', async () => {
-    const { connection, calls } = createConnection();
-    await connection.putObject('bucket', 'a.txt', '/tmp/a.txt');
-    await connection.putObject('bucket', 'b.txt', Buffer.from('b'));
-    expect(calls[0]).toStrictEqual([
-      'fPutObject',
-      ['bucket', 'a.txt', '/tmp/a.txt', {}],
-    ]);
-    expect(calls[1][0]).toStrictEqual('putObject');
-    expect(calls[1][1].slice(0, 2)).toStrictEqual(['bucket', 'b.txt']);
+  describe('putObject', () => {
+    it('sends a buffer with PutObject and the content headers', async () => {
+      const { connection, requests } = createConnection();
+      await connection.putObject('bucket', 'dir/a.txt', Buffer.from('hello'), {
+        contentType: 'text/plain',
+        contentLanguage: 'tr',
+        contentEncoding: 'gzip',
+        originalName: 'Original.txt',
+        metadata: { Owner: 'me', size: 5 },
+      });
+      expect(requests).toHaveLength(1);
+      const req = requests[0];
+      expect(req.method).toStrictEqual('PUT');
+      expect(req.path).toStrictEqual('/bucket/dir/a.txt');
+      expect(req.body.toString()).toStrictEqual('hello');
+      expect(req.headers['content-type']).toStrictEqual('text/plain');
+      expect(req.headers['content-language']).toStrictEqual('tr');
+      expect(req.headers['content-encoding']).toStrictEqual('gzip');
+      expect(req.headers['x-amz-meta-content-name']).toStrictEqual(
+        'Original.txt',
+      );
+      expect(req.headers['x-amz-meta-owner']).toStrictEqual('me');
+      expect(req.headers['x-amz-meta-size']).toStrictEqual('5');
+    });
+
+    it('sends no metadata headers when no options are given', async () => {
+      const { connection, requests } = createConnection();
+      await connection.putObject('bucket', 'a.txt', Buffer.from('a'));
+      const metaHeaders = Object.keys(requests[0].headers).filter(h =>
+        h.startsWith('x-amz-meta-'),
+      );
+      expect(metaHeaders).toStrictEqual([]);
+    });
+
+    it('uploads a stream of unknown length', async () => {
+      const { connection, requests } = createConnection();
+      await connection.putObject(
+        'bucket',
+        's.txt',
+        Readable.from([Buffer.from('par'), Buffer.from('ts')]),
+        { contentType: 'text/plain' },
+      );
+      const put = requests.find(r => r.method === 'PUT')!;
+      expect(put.path).toStrictEqual('/bucket/s.txt');
+      expect(put.body.toString()).toStrictEqual('parts');
+      expect(put.headers['content-type']).toStrictEqual('text/plain');
+    });
+
+    it('uploads a file path and guesses its content type', async () => {
+      const dir = await mkdtemp(path.join(os.tmpdir(), 'xnestjs-s3-'));
+      try {
+        const file = path.join(dir, 'report.json');
+        await writeFile(file, '{"a":1}');
+        const { connection, requests } = createConnection();
+        await connection.putObject('bucket', 'r.json', file);
+        const put = requests.find(r => r.method === 'PUT')!;
+        expect(put.body.toString()).toStrictEqual('{"a":1}');
+        expect(put.headers['content-type']).toStrictEqual('application/json');
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+
+    it('keeps the given content type for a file path', async () => {
+      const dir = await mkdtemp(path.join(os.tmpdir(), 'xnestjs-s3-'));
+      try {
+        const file = path.join(dir, 'data.unknownext');
+        await writeFile(file, 'x');
+        const { connection, requests } = createConnection();
+        await connection.putObject('bucket', 'd', file, {
+          contentType: 'text/csv',
+        });
+        await connection.putObject('bucket', 'e', file);
+        const puts = requests.filter(r => r.method === 'PUT');
+        expect(puts[0].headers['content-type']).toStrictEqual('text/csv');
+        // An unknown extension gives no guess, so none is set by this package
+        expect(puts[1].headers['content-type']).not.toStrictEqual('text/csv');
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
   });
 
-  it('writes the content headers into the object metadata', async () => {
-    const { connection, calls } = createConnection();
-    await connection.putObject('bucket', 'a.txt', Buffer.from('a'), {
-      contentType: 'text/plain',
-      contentLanguage: 'tr',
-      contentEncoding: 'gzip',
-      originalName: 'original.txt',
-      metadata: { 'content-type': 'old/type', owner: 'me' },
+  describe('getObjectInfo', () => {
+    it('maps the HeadObject response to ObjectInfo', async () => {
+      const { connection, requests } = createConnection(() => ({
+        headers: {
+          'content-length': '42',
+          etag: '"abc123"',
+          'last-modified': 'Thu, 10 Dec 2026 10:00:00 GMT',
+          'content-type': 'text/plain',
+          'content-language': 'tr',
+          'content-encoding': 'gzip',
+          'x-amz-meta-content-name': 'Original.txt',
+          'x-amz-meta-owner': 'me',
+        },
+      }));
+      const info = await connection.getObjectInfo('bucket', 'a.txt');
+      expect(requests[0].method).toStrictEqual('HEAD');
+      expect(requests[0].path).toStrictEqual('/bucket/a.txt');
+      expect(info).toStrictEqual({
+        size: 42,
+        etag: 'abc123',
+        lastModified: new Date('2026-12-10T10:00:00Z'),
+        metadata: { owner: 'me' },
+        originalName: 'Original.txt',
+        contentType: 'text/plain',
+        contentLanguage: 'tr',
+        contentEncoding: 'gzip',
+      });
     });
-    expect(calls[0][1][4]).toStrictEqual({
-      owner: 'me',
-      'Content-Type': 'text/plain',
-      'Content-Language': 'tr',
-      'Content-Encoding': 'gzip',
-      'Content-Name': 'original.txt',
+
+    it('leaves out headers the object does not have', async () => {
+      const { connection } = createConnection(() => ({
+        headers: { 'last-modified': 'Thu, 10 Dec 2026 10:00:00 GMT' },
+      }));
+      const info = await connection.getObjectInfo('bucket', 'a.txt');
+      expect(info).toStrictEqual({
+        size: 0,
+        etag: '',
+        lastModified: new Date('2026-12-10T10:00:00Z'),
+        metadata: {},
+      });
+    });
+
+    it('rejects with the AWS SDK error of a missing object', async () => {
+      const { connection } = createConnection(() => ({ statusCode: 404 }));
+      await expect(
+        connection.getObjectInfo('bucket', 'missing'),
+      ).rejects.toMatchObject({
+        name: 'NotFound',
+        $metadata: { httpStatusCode: 404 },
+      });
     });
   });
 
-  it('reads the content headers back from the metadata minio returns', async () => {
-    const lastModified = new Date();
-    const { connection, calls } = createConnection({
-      size: 10,
-      etag: 'etag',
-      lastModified,
-      // minio returns header names in lower case
-      metaData: {
-        'content-type': 'text/plain',
-        'content-language': 'tr',
-        'content-encoding': 'gzip',
-        'content-name': 'original.txt',
-        'content-length': '10',
-        'last-modified': 'yesterday',
-        owner: 'me',
-      },
-    });
-    const info = await connection.getObjectInfo('bucket', 'a.txt');
-    expect(calls[0]).toStrictEqual(['statObject', ['bucket', 'a.txt']]);
-    expect(info).toStrictEqual({
-      size: 10,
-      etag: 'etag',
-      lastModified,
-      contentType: 'text/plain',
-      contentLanguage: 'tr',
-      contentEncoding: 'gzip',
-      originalName: 'original.txt',
-      metadata: { owner: 'me' },
-    });
-  });
-
-  it('passes the other calls to minio', async () => {
-    const { connection, calls } = createConnection();
+  it('deletes an object with DeleteObject', async () => {
+    const { connection, requests } = createConnection(() => ({
+      statusCode: 204,
+    }));
     await connection.removeObject('bucket', 'a.txt');
-    await connection.getFile('bucket', 'a.txt', '/tmp/a.txt');
-    expect(await connection.getObject('bucket', 'a.txt')).toStrictEqual(
-      'stream',
-    );
-    expect(
-      await connection.presignedGetObject('bucket', 'a.txt', { expires: 60 }),
-    ).toStrictEqual('https://signed');
-    expect(calls).toStrictEqual([
-      ['removeObject', ['bucket', 'a.txt']],
-      ['fGetObject', ['bucket', 'a.txt', '/tmp/a.txt']],
-      ['getObject', ['bucket', 'a.txt']],
-      ['presignedGetObject', ['bucket', 'a.txt', 60]],
-    ]);
+    expect(requests[0].method).toStrictEqual('DELETE');
+    expect(requests[0].path).toStrictEqual('/bucket/a.txt');
   });
 
-  it('signs a download link for 5 minutes by default', async () => {
-    const { connection, calls } = createConnection();
-    await connection.presignedGetObject('bucket', 'a.txt');
-    expect(calls[0]).toStrictEqual([
-      'presignedGetObject',
-      ['bucket', 'a.txt', 300],
-    ]);
+  it('returns the object content as a stream', async () => {
+    const { connection, requests } = createConnection(() => ({
+      body: 'content',
+    }));
+    const stream = await connection.getObject('bucket', 'a.txt');
+    expect(requests[0].method).toStrictEqual('GET');
+    expect((await readBody(stream)).toString()).toStrictEqual('content');
+  });
+
+  describe('getFile', () => {
+    it('writes the object to a file and creates missing folders', async () => {
+      const dir = await mkdtemp(path.join(os.tmpdir(), 'xnestjs-s3-'));
+      try {
+        const { connection } = createConnection(() => ({ body: 'file data' }));
+        const file = path.join(dir, 'sub', 'out.txt');
+        await connection.getFile('bucket', 'a.txt', file);
+        expect(await readFile(file, 'utf8')).toStrictEqual('file data');
+        await expect(stat(file + '.part')).rejects.toMatchObject({
+          code: 'ENOENT',
+        });
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+
+    it('removes the partial file when writing fails', async () => {
+      const dir = await mkdtemp(path.join(os.tmpdir(), 'xnestjs-s3-'));
+      try {
+        const { connection } = createConnection();
+        (connection as any).getObject = async () =>
+          new Readable({
+            read() {
+              this.destroy(new Error('connection reset'));
+            },
+          });
+        const file = path.join(dir, 'out.txt');
+        await expect(connection.getFile('bucket', 'a', file)).rejects.toThrow(
+          'connection reset',
+        );
+        await expect(stat(file + '.part')).rejects.toMatchObject({
+          code: 'ENOENT',
+        });
+        await expect(stat(file)).rejects.toMatchObject({ code: 'ENOENT' });
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
+  });
+
+  describe('presignedGetObject', () => {
+    it('signs a download link for 5 minutes by default', async () => {
+      const { connection, requests } = createConnection();
+      const url = new URL(
+        await connection.presignedGetObject('bucket', 'dir/a.txt'),
+      );
+      expect(url.origin + url.pathname).toStrictEqual(
+        'http://s3.test:9000/bucket/dir/a.txt',
+      );
+      expect(url.searchParams.get('X-Amz-Expires')).toStrictEqual('300');
+      expect(url.searchParams.get('X-Amz-Signature')).toBeTruthy();
+      expect(requests).toHaveLength(0);
+    });
+
+    it('uses the given expiry', async () => {
+      const { connection } = createConnection();
+      const url = new URL(
+        await connection.presignedGetObject('bucket', 'a.txt', {
+          expires: 60,
+        }),
+      );
+      expect(url.searchParams.get('X-Amz-Expires')).toStrictEqual('60');
+    });
   });
 
   it('gives a bucket that calls the connection with its name', async () => {
-    const { connection, calls } = createConnection({ size: 1, metaData: {} });
-    const bucket = connection.getBucket('photos');
-    await bucket.putObject('a.jpg', Buffer.from('a'));
-    await bucket.getObjectInfo('a.jpg');
-    await bucket.removeObject('a.jpg');
-    await bucket.getFile('a.jpg', '/tmp/a.jpg');
-    await bucket.getObject('a.jpg');
-    await bucket.presignedGetObject('a.jpg', { expires: 30 });
-    expect(calls.map(([name, args]) => [name, args[0], args[1]])).toStrictEqual(
-      [
-        ['putObject', 'photos', 'a.jpg'],
-        ['statObject', 'photos', 'a.jpg'],
-        ['removeObject', 'photos', 'a.jpg'],
-        ['fGetObject', 'photos', 'a.jpg'],
-        ['getObject', 'photos', 'a.jpg'],
-        ['presignedGetObject', 'photos', 'a.jpg'],
-      ],
-    );
+    const { connection, requests } = createConnection(() => ({
+      statusCode: 204,
+    }));
+    await connection.getBucket('bucket').removeObject('a.txt');
+    expect(requests[0].path).toStrictEqual('/bucket/a.txt');
   });
 });
