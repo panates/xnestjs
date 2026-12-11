@@ -24,7 +24,7 @@ An example of nestjs module that import the @xnestjs/mongodb
 ```ts
 // module.ts
 import { Module } from '@nestjs/common';
-import { MongoModule } from '@xnestjs/mongodb';
+import { MongodbModule } from '@xnestjs/mongodb';
 
 @Module({
   imports: [
@@ -46,12 +46,14 @@ An example of nestjs module that import the @xnestjs/mongodb async
 ```ts
 // module.ts
 import { Module } from '@nestjs/common';
-import { MongoModule } from '@xnestjs/mongodb';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { MongodbModule } from '@xnestjs/mongodb';
 
 @Module({
   imports: [
     MongodbModule.forRootAsync({
-      inject: [ConfigModule],
+      imports: [ConfigModule],
+      inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
         url: config.get('MONGODB_URL'),
         database: config.get('MONGODB_DATABASE'),

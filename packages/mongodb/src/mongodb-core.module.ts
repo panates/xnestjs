@@ -5,8 +5,10 @@ import {
   type DynamicModule,
   Inject,
   Logger,
+  type LoggerService,
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
+  Optional,
   type Provider,
 } from '@nestjs/common';
 import colors from 'ansi-colors';
@@ -63,6 +65,7 @@ export class MongodbCoreModule
     assert.ok(asyncOptions.useFactory, 'useFactory is required');
     return this._createDynamicModule(asyncOptions, {
       global: asyncOptions.global,
+      imports: asyncOptions.imports,
       providers: [
         {
           provide: MONGODB_CONNECTION_OPTIONS,
@@ -146,7 +149,9 @@ export class MongodbCoreModule
     protected client: MongoClient,
     @Inject(MONGODB_CONNECTION_OPTIONS)
     private connectionOptions: MongodbConnectionOptions,
-    private logger?: Logger,
+    @Optional()
+    @Inject(Logger)
+    private logger?: LoggerService,
   ) {
     this.logger = logger || new Logger('MongoDB');
   }
@@ -166,7 +171,7 @@ export class MongodbCoreModule
 
     Logger.flush();
     const logTimer = setTimeout(() => {
-      this.logger?.verbose(
+      this.logger?.verbose?.(
         `Waiting to connect to MongoDB [${colors.blue(options.url!)}]`,
       );
     }, 1000);

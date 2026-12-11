@@ -10,10 +10,9 @@ import type {
  * its `Db`. Options come from code, from environment variables (prefix
  * `MONGODB_` by default), or both.
  *
- * Register it with `global: true` so other modules can inject the client.
+ * The module that imports it can inject the client and the database. Set
+ * `global: true` to make them available in every module.
  */
-// This wrapper does not re-export the core module, so without `global: true`
-// the importing module cannot inject the client.
 export class MongodbModule {
   /**
    * Registers the client with options known at startup.
@@ -30,7 +29,6 @@ export class MongodbModule {
    * @Module({
    *   imports: [
    *     MongodbModule.forRoot({
-   *       global: true,
    *       useValue: { url: 'mongodb://localhost:27017', database: 'app' },
    *     }),
    *   ],
@@ -39,9 +37,11 @@ export class MongodbModule {
    * ```
    */
   static forRoot(options?: MongodbModuleOptions): DynamicModule {
+    const core = MongodbCoreModule.forRoot(options || {});
     return {
       module: MongodbModule,
-      imports: [MongodbCoreModule.forRoot(options || {})],
+      imports: [core],
+      exports: [core],
     };
   }
 
@@ -58,7 +58,7 @@ export class MongodbModule {
    * @Module({
    *   imports: [
    *     MongodbModule.forRootAsync({
-   *       global: true,
+   *       imports: [ConfigModule],
    *       inject: [ConfigService],
    *       useFactory: (config: ConfigService) => ({
    *         url: config.get('MONGODB_URL'),
@@ -71,9 +71,11 @@ export class MongodbModule {
    * ```
    */
   static forRootAsync(options: MongodbModuleAsyncOptions): DynamicModule {
+    const core = MongodbCoreModule.forRootAsync(options);
     return {
       module: MongodbModule,
-      imports: [MongodbCoreModule.forRootAsync(options)],
+      imports: [core],
+      exports: [core],
     };
   }
 }

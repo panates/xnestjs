@@ -73,10 +73,8 @@ export interface MongodbModuleOptions extends BaseModuleOptions {
 /**
  * Options for `MongodbModule.forRootAsync`.
  *
- * The `imports` field (modules to import) is accepted, but the module does
- * not apply it in this version. Inject only providers that are global.
+ * `imports` lists modules whose exported providers `useFactory` can inject.
  */
-// TODO: forRootAsync does not pass `imports` to the module metadata.
 export interface MongodbModuleAsyncOptions
   extends BaseModuleOptions, Partial<Pick<ModuleMetadata, 'imports'>> {
   /**

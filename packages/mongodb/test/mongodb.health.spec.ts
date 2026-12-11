@@ -20,7 +20,7 @@ describe('MongodbHealthIndicator', () => {
       throw new Error('ModuleRef must not be used');
     });
     const result = await indicator.pingCheck('mongodb', { connection: client });
-    expect(result).toStrictEqual({ status: 'up' });
+    expect(result).toStrictEqual({ mongodb: { status: 'up' } });
   });
 
   it('reports down with the error message when the ping fails', async () => {
@@ -30,8 +30,7 @@ describe('MongodbHealthIndicator', () => {
     const indicator = createIndicator(() => undefined);
     const result = await indicator.pingCheck('mongodb', { connection: client });
     expect(result).toStrictEqual({
-      status: 'down',
-      message: 'Server selection timed out',
+      mongodb: { status: 'down', message: 'Server selection timed out' },
     });
   });
 
@@ -54,7 +53,7 @@ describe('MongodbHealthIndicator', () => {
       return client;
     });
     const result = await indicator.pingCheck('mongodb');
-    expect(result).toStrictEqual({ status: 'up' });
+    expect(result).toStrictEqual({ mongodb: { status: 'up' } });
     expect(tokens).toStrictEqual([MongoClient]);
   });
 
@@ -66,7 +65,7 @@ describe('MongodbHealthIndicator', () => {
     const result = await indicator.pingCheck('mongodb', {
       connection: 'my-mongo',
     });
-    expect(result).toStrictEqual({ status: 'up' });
+    expect(result).toStrictEqual({ mongodb: { status: 'up' } });
   });
 
   it('reports down when the module has no connection', async () => {
@@ -75,8 +74,7 @@ describe('MongodbHealthIndicator', () => {
       connection: 'missing',
     });
     expect(result).toStrictEqual({
-      status: 'down',
-      message: 'No connection provided',
+      mongodb: { status: 'down', message: 'No connection provided' },
     });
   });
 
@@ -88,8 +86,17 @@ describe('MongodbHealthIndicator', () => {
       connection: 'missing',
     });
     expect(result).toStrictEqual({
-      status: 'down',
-      message: 'Nest could not find missing element',
+      mongodb: {
+        status: 'down',
+        message: 'Nest could not find missing element',
+      },
     });
+  });
+
+  it('keys the result by the given key', async () => {
+    const client = createClient(async () => undefined);
+    const indicator = createIndicator(() => undefined);
+    const result = await indicator.pingCheck('db', { connection: client });
+    expect(result).toStrictEqual({ db: { status: 'up' } });
   });
 });

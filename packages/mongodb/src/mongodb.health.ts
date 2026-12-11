@@ -1,6 +1,16 @@
 import { Injectable, type InjectionToken, Scope } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { MongoClient } from 'mongodb';
+import type { HealthIndicatorResult } from './types.js';
+
+function keyedResult<Key extends string>(
+  key: Key,
+  value: HealthIndicatorResult<Key>[Key],
+): HealthIndicatorResult<Key> {
+  const result = {} as HealthIndicatorResult<Key>;
+  result[key] = value;
+  return result;
+}
 
 /**
  * Options for `MongodbHealthIndicator.pingCheck`.
@@ -35,34 +45,34 @@ export class MongodbHealthIndicator {
    * It never throws. Every failure is reported in the result: the client
    * cannot be resolved, no client is found, or the ping fails or times out.
    *
-   * @param key - Name of the check. It is not used in the result yet.
+   * @param key - Name of the check. The result is keyed by it.
    * @param options - Which client to ping and the timeout.
-   * @returns A promise of `{ status: 'up' }` when the ping succeeds, or of
-   *   `{ status: 'down', message }` with the error message when it fails.
-   *   The result is not keyed by `key`.
+   * @returns A promise of `{ [key]: { status: 'up' } }` when the ping
+   *   succeeds, or of `{ [key]: { status: 'down', message } }` with the error
+   *   message when it fails. This is the `HealthIndicatorResult` shape of
+   *   `@nestjs/terminus`.
    *
    * @example
    * ```ts
    * const result = await indicator.pingCheck('mongodb', { timeout: 2000 });
-   * if (result.status === 'down') console.error(result.message);
+   * if (result.mongodb.status === 'down') console.error(result.mongodb.message);
    * ```
    */
-  // BUG: `key` is unused and the result is not a HealthIndicatorResult
-  // (not keyed by `key`), unlike `@nestjs/terminus` indicators.
   async pingCheck<Key extends string>(
     key: Key,
     options?: MongodbPingCheckSettings,
-  ) {
+  ): Promise<HealthIndicatorResult<Key>> {
+    const down = (message: string) =>
+      keyedResult(key, { status: 'down', message });
     let connection: MongoClient | undefined;
     try {
       connection =
         options?.connection instanceof MongoClient
           ? options?.connection
           : this.moduleRef.get(options?.connection || MongoClient);
-      if (!connection)
-        return { status: 'down', message: 'No connection provided' };
+      if (!connection) return down('No connection provided');
     } catch (err: any) {
-      return { status: 'down', message: err.message };
+      return down(err.message);
     }
     const timeout = options?.timeout || 5000;
     try {
@@ -70,8 +80,8 @@ export class MongodbHealthIndicator {
         timeoutMS: timeout,
       });
     } catch (err: any) {
-      return { status: 'down', message: err.message };
+      return down(err.message);
     }
-    return { status: 'up' };
+    return keyedResult(key, { status: 'up' });
   }
 }
