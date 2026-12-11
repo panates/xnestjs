@@ -1,6 +1,19 @@
-import { Buffer } from 'buffer';
-import * as Minio from 'minio';
-import { Readable } from 'stream';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { mkdir, rename, rm } from 'node:fs/promises';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  type PutObjectCommandInput,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { Upload } from '@aws-sdk/lib-storage';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import mime from 'mime-types';
 import { StorageConnection } from '../services/storage-connection.js';
 import type {
   GetObjectSignedUrlOptions,
@@ -9,35 +22,53 @@ import type {
   S3Config,
 } from '../types.js';
 
+/** Metadata key that keeps `PutObjectOptions.originalName`. */
+const ORIGINAL_NAME_KEY = 'content-name';
+
 /**
- * Storage connection for Amazon S3 and S3-compatible servers such as MinIO.
- * It uses the `minio` client. `StorageModule` creates it when the provider is `s3`.
+ * Storage connection to Amazon S3 or an S3-compatible server, built on the AWS
+ * SDK v3 (`@aws-sdk/client-s3`). The module creates it when the provider is
+ * `s3`; you inject it as `StorageConnection`.
+ *
+ * @remarks
+ * Errors are the AWS SDK errors as they are, for example `NoSuchKey` from
+ * `getObject` and `NotFound` from `getObjectInfo` when the object is missing.
  */
 export class S3StorageConnection extends StorageConnection {
   /** Always `s3`. */
   readonly provider = 's3';
-  /** Connection settings the `minio` client was created with. */
+  /** The AWS SDK client settings the connection was created with. */
   readonly config: S3Config;
-  private _client: Minio.Client;
+  /**
+   * The AWS SDK client. Use it for S3 operations that this connection does not
+   * cover.
+   */
+  readonly client: S3Client;
+  /** Part size in bytes for uploads in parts, or `undefined` for the SDK default. */
+  readonly partSize?: number;
 
-  constructor(config: S3Config) {
+  /**
+   * @param config - AWS SDK client settings, passed to `new S3Client()`.
+   * @param partSize - Part size in bytes for uploads in parts.
+   */
+  constructor(config: S3Config, partSize?: number) {
     super();
     this.config = config;
-    this._client = new Minio.Client(config);
-    this._client.setRequestOptions({
-      rejectUnauthorized: config.rejectUnauthorized,
-    });
+    this.partSize = partSize;
+    this.client = new S3Client(config);
   }
 
   /**
-   * Stores an object. A string `source` is the path of a local file to upload;
-   * its content type is guessed from the file extension if
-   * `options.contentType` is not set. An object with the same name is replaced.
+   * Stores an object from a buffer, a readable stream or a local file path.
+   * A buffer is sent in one request. A stream or a file is sent with the
+   * multipart `Upload` of `@aws-sdk/lib-storage`, so its length need not be
+   * known. For a file path without `options.contentType`, the type is guessed
+   * from the file extension.
    *
    * @param bucketName - Name of the bucket.
-   * @param objectName - Name (key) of the object.
-   * @param source - A buffer, a readable stream, or a local file path.
-   * @param options - Content type, original file name and custom metadata.
+   * @param objectName - Key of the object.
+   * @param source - Content as a buffer or a stream, or the path of a local file.
+   * @param options - Content headers, original name and custom metadata.
    * @returns A promise that resolves when the upload is done.
    */
   async putObject(
@@ -46,151 +77,155 @@ export class S3StorageConnection extends StorageConnection {
     source: Buffer | Readable | string,
     options?: PutObjectOptions,
   ): Promise<void> {
-    const meta = options ? updateMetadata(options.metadata, options) : {};
-    if (typeof source === 'string')
-      await this._client.fPutObject(bucketName, objectName, source, meta);
-    else
-      await this._client.putObject(
-        bucketName,
-        objectName,
-        source,
-        undefined,
-        meta,
-      );
+    const params: PutObjectCommandInput = {
+      Bucket: bucketName,
+      Key: objectName,
+      ...toHeaders(options),
+    };
+    if (Buffer.isBuffer(source)) {
+      await this.client.send(new PutObjectCommand({ ...params, Body: source }));
+      return;
+    }
+    if (typeof source === 'string') {
+      if (!params.ContentType) {
+        const type = mime.lookup(source);
+        if (type) params.ContentType = type;
+      }
+      source = createReadStream(source);
+    }
+    await new Upload({
+      client: this.client,
+      params: { ...params, Body: source },
+      partSize: this.partSize,
+    }).done();
   }
 
   /**
-   * Gets the size, content type and metadata of an object without its content.
+   * Reads the size, dates, content headers and metadata of an object without
+   * downloading it.
    *
    * @param bucketName - Name of the bucket.
-   * @param objectName - Name (key) of the object.
-   * @returns Information about the object. Custom metadata keys are in lower
-   * case, without the `x-amz-meta-` prefix.
-   * @throws Rejects if the object does not exist.
+   * @param objectName - Key of the object.
+   * @returns The object information. `etag` has no quotes, custom metadata keys
+   *   are in lower case, and `originalName` is taken out of `metadata`.
    */
   async getObjectInfo(
     bucketName: string,
     objectName: string,
   ): Promise<ObjectInfo> {
-    const o = await this._client.statObject(bucketName, objectName);
-    const inf: ObjectInfo = {
-      size: o.size,
-      etag: o.etag,
-      lastModified: o.lastModified,
-      metadata: o.metaData,
+    const o = await this.client.send(
+      new HeadObjectCommand({ Bucket: bucketName, Key: objectName }),
+    );
+    // The SDK always fills Metadata, with an empty object when there is none.
+    const metadata: Record<string, string> = {};
+    for (const [key, value] of Object.entries(o.Metadata!))
+      metadata[key.toLowerCase()] = value;
+    const info: ObjectInfo = {
+      size: o.ContentLength ?? 0,
+      etag: (o.ETag ?? '').replace(/^"|"$/g, ''),
+      lastModified: o.LastModified!,
+      metadata,
     };
-    if (inf.metadata) {
-      // minio returns header names in lower case, so match them case-insensitively
-      const meta = inf.metadata;
-      removeKey(meta, 'content-length');
-      removeKey(meta, 'last-modified');
-      const contentType = removeKey(meta, 'content-type');
-      if (contentType) inf.contentType = contentType;
-      const contentLanguage = removeKey(meta, 'content-language');
-      if (contentLanguage) inf.contentLanguage = contentLanguage;
-      const contentEncoding = removeKey(meta, 'content-encoding');
-      if (contentEncoding) inf.contentEncoding = contentEncoding;
-      const originalName = removeKey(meta, 'content-name');
-      if (originalName) inf.originalName = originalName;
+    if (metadata[ORIGINAL_NAME_KEY] !== undefined) {
+      info.originalName = metadata[ORIGINAL_NAME_KEY];
+      delete metadata[ORIGINAL_NAME_KEY];
     }
-    return inf;
+    if (o.ContentType) info.contentType = o.ContentType;
+    if (o.ContentLanguage) info.contentLanguage = o.ContentLanguage;
+    if (o.ContentEncoding) info.contentEncoding = o.ContentEncoding;
+    return info;
   }
 
   /**
-   * Deletes an object.
+   * Deletes an object. S3 reports no error when the object does not exist.
    *
    * @param bucketName - Name of the bucket.
-   * @param objectName - Name (key) of the object.
+   * @param objectName - Key of the object.
    * @returns A promise that resolves when the object is deleted.
    */
   async removeObject(bucketName: string, objectName: string): Promise<void> {
-    await this._client.removeObject(bucketName, objectName);
+    await this.client.send(
+      new DeleteObjectCommand({ Bucket: bucketName, Key: objectName }),
+    );
   }
 
   /**
-   * Downloads an object to a local file. Missing folders in the path are
-   * created and an existing file is replaced.
+   * Downloads an object to a local file. Missing folders are created. The data
+   * goes to `<filePath>.part` first and is renamed to `filePath` when complete,
+   * so a failed download never leaves a partial file at `filePath`.
    *
    * @param bucketName - Name of the bucket.
-   * @param objectName - Name (key) of the object.
-   * @param filePath - Path of the local file to write.
+   * @param objectName - Key of the object.
+   * @param filePath - Path of the file to write. An existing file is replaced.
    * @returns A promise that resolves when the file is written.
-   * @throws Rejects if the object does not exist.
    */
-  // minio writes to "<filePath>.<etag>.part.minio" first, resumes from it if
-  // present, then renames it to filePath.
   async getFile(
     bucketName: string,
     objectName: string,
     filePath: string,
   ): Promise<void> {
-    await this._client.fGetObject(bucketName, objectName, filePath);
+    const body = await this.getObject(bucketName, objectName);
+    await mkdir(path.dirname(filePath), { recursive: true });
+    const partPath = filePath + '.part';
+    try {
+      await pipeline(body, createWriteStream(partPath));
+      await rename(partPath, filePath);
+    } catch (e) {
+      await rm(partPath, { force: true });
+      throw e;
+    }
   }
 
   /**
-   * Opens an object for reading.
+   * Opens a stream of the object content.
    *
    * @param bucketName - Name of the bucket.
-   * @param objectName - Name (key) of the object.
-   * @returns A readable stream of the object content.
-   * @throws Rejects if the object does not exist.
+   * @param objectName - Key of the object.
+   * @returns A promise of a readable stream of the content.
    */
-  getObject(bucketName: string, objectName: string): Promise<Readable> {
-    return this._client.getObject(bucketName, objectName);
+  async getObject(bucketName: string, objectName: string): Promise<Readable> {
+    const o = await this.client.send(
+      new GetObjectCommand({ Bucket: bucketName, Key: objectName }),
+    );
+    return o.Body as Readable;
   }
 
   /**
-   * Creates a signed URL that anyone can use to download the object, until it
-   * expires.
+   * Creates a signed URL that downloads the object without credentials.
    *
    * @param bucketName - Name of the bucket.
-   * @param objectName - Name (key) of the object.
-   * @param options - `expires` sets how long the URL is valid, in seconds.
-   * 300 (5 minutes) by default. At most 604800 (7 days).
-   * @returns The signed URL.
-   * @throws Rejects if `expires` is less than 1 (other than 0) or more than
-   * 7 days, or if the connection has no credentials. When `region` is not set
-   * in the config, the bucket region is first asked from the server, so the
-   * call can also reject on network errors or a missing bucket.
+   * @param objectName - Key of the object.
+   * @param options - `expires`: how long the URL stays valid, in seconds. 300
+   *   (5 minutes) by default. S3 allows at most 604800 (7 days).
+   * @returns A promise of the URL.
    */
-  // `expires: 0` also falls back to 300, because of the `||`.
   presignedGetObject(
     bucketName: string,
     objectName: string,
     options?: GetObjectSignedUrlOptions,
   ): Promise<string> {
-    const expires = options?.expires || 5 * 60; // 5 minutes, in seconds
-    return this._client.presignedGetObject(bucketName, objectName, expires);
+    return getSignedUrl(
+      this.client,
+      new GetObjectCommand({ Bucket: bucketName, Key: objectName }),
+      { expiresIn: options?.expires ?? 5 * 60 },
+    );
   }
 }
 
-function updateMetadata(meta: any, options: PutObjectOptions): any {
-  const newMeta = { ...meta };
-  if (options.contentType) {
-    removeKey(newMeta, 'content-type');
-    newMeta['Content-Type'] = options.contentType;
-  }
-  if (options.contentLanguage) {
-    removeKey(newMeta, 'content-language');
-    newMeta['Content-Language'] = options.contentLanguage;
-  }
-  if (options.contentEncoding) {
-    removeKey(newMeta, 'content-encoding');
-    newMeta['Content-Encoding'] = options.contentEncoding;
-  }
-  if (options.originalName) {
-    removeKey(newMeta, 'content-name');
-    newMeta['Content-Name'] = options.originalName;
-  }
-  return newMeta;
-}
-
-/** Removes a key matched case-insensitively and returns its value */
-function removeKey(obj: any, key: string): any {
-  key = key.toLowerCase();
-  const k = Object.keys(obj).find(x => x.toLowerCase() === key);
-  if (!k) return;
-  const value = obj[k];
-  delete obj[k];
-  return value;
+/** Turns `PutObjectOptions` into S3 request headers and metadata. */
+function toHeaders(
+  options: PutObjectOptions | undefined,
+): Partial<PutObjectCommandInput> {
+  const out: Partial<PutObjectCommandInput> = {};
+  if (!options) return out;
+  if (options.contentType) out.ContentType = options.contentType;
+  if (options.contentLanguage) out.ContentLanguage = options.contentLanguage;
+  if (options.contentEncoding) out.ContentEncoding = options.contentEncoding;
+  const metadata: Record<string, string> = {};
+  for (const [key, value] of Object.entries(options.metadata ?? {}))
+    metadata[key.toLowerCase()] = String(value);
+  // Kept under the same key minio used, so objects stored by 1.x still read back.
+  if (options.originalName) metadata[ORIGINAL_NAME_KEY] = options.originalName;
+  if (Object.keys(metadata).length) out.Metadata = metadata;
+  return out;
 }

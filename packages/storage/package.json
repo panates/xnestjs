@@ -2,7 +2,7 @@
   "name": "@xnestjs/storage",
   "version": "1.15.1",
   "private": true,
-  "description": "NestJS extension library for Storage solutions (S3,GS)",
+  "description": "NestJS extension library for file storage on Amazon S3 and S3-compatible servers",
   "author": "Panates",
   "contributors": [
     "Eray Hanoglu <e.hanoglu@panates.com>",
@@ -15,19 +15,23 @@
     "test": "mocha"
   },
   "dependencies": {
-    "@jsopen/objects": "^2.3.4",
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/lib-storage": "^3.1189.0",
+    "@aws-sdk/s3-request-presigner": "^3.1189.0",
     "ansi-colors": "^4.1.3",
+    "mime-types": "^3.0.2",
     "putil-varhelpers": "^1.7.0",
     "tslib": "^2.9.1"
   },
   "peerDependencies": {
     "@nestjs/common": ">=10 <=12"
   },
-  "optionalDependencies": {
-    "minio": "^8.0.7"
+  "publishConfig": {
+    "access": "public"
   },
   "devDependencies": {
     "@nestjs/testing": "^12.6.3",
+    "@types/mime-types": "^3.0.1",
     "expect": "^30.5.2"
   },
   "type": "module",
@@ -52,8 +56,5 @@
     "nestjs",
     "storage",
     "s3"
-  ],
-  "publishConfig": {
-    "access": "public"
-  }
+  ]
 }

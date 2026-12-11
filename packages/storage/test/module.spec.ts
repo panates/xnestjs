@@ -24,11 +24,12 @@ describe('StorageModule', () => {
           useValue: {
             provider: 's3',
             s3: {
-              endPoint: 'play.min.io',
-              port: 9000,
-              useSSL: true,
-              accessKey: 'accessKey',
-              secretKey: 'secretKey',
+              region: 'us-east-1',
+              endpoint: 'https://play.min.io:9000',
+              credentials: {
+                accessKeyId: 'accessKey',
+                secretAccessKey: 'secretKey',
+              },
             },
           },
         }),
@@ -49,11 +50,12 @@ describe('StorageModule', () => {
           useFactory: () => ({
             provider: 's3',
             s3: {
-              endPoint: 'play.min.io',
-              port: 9000,
-              useSSL: true,
-              accessKey: 'accessKey',
-              secretKey: 'secretKey',
+              region: 'us-east-1',
+              endpoint: 'https://play.min.io:9000',
+              credentials: {
+                accessKeyId: 'accessKey',
+                secretAccessKey: 'secretKey',
+              },
             },
           }),
         }),
@@ -71,9 +73,9 @@ describe('StorageModule', () => {
     const s3Options = {
       provider: 's3' as const,
       s3: {
-        endPoint: 'play.min.io',
-        accessKey: 'accessKey',
-        secretKey: 'secretKey',
+        region: 'us-east-1',
+        endpoint: 'https://play.min.io',
+        credentials: { accessKeyId: 'accessKey', secretAccessKey: 'secretKey' },
       },
     };
 
@@ -124,7 +126,9 @@ describe('StorageModule', () => {
       const CONFIG = Symbol('CONFIG');
 
       @Module({
-        providers: [{ provide: CONFIG, useValue: { endPoint: 'cfg.host' } }],
+        providers: [
+          { provide: CONFIG, useValue: { endpoint: 'https://cfg.host' } },
+        ],
         exports: [CONFIG],
       })
       class ConfigModule {}
@@ -134,16 +138,16 @@ describe('StorageModule', () => {
           StorageModule.forRootAsync({
             imports: [ConfigModule],
             inject: [CONFIG],
-            useFactory: (config: { endPoint: string }) => ({
+            useFactory: (config: { endpoint: string }) => ({
               provider: 's3',
-              s3: { ...s3Options.s3, endPoint: config.endPoint },
+              s3: { ...s3Options.s3, endpoint: config.endpoint },
             }),
           }),
         ],
       }).compile();
       try {
         const options = moduleRef.get<StorageOptions>(STORAGE_OPTIONS);
-        expect(options.s3.endPoint).toBe('cfg.host');
+        expect(options.s3.endpoint).toBe('https://cfg.host');
       } finally {
         await moduleRef.close();
       }
@@ -189,7 +193,7 @@ describe('StorageModule', () => {
 
     it('reads the provider and S3 options from the env', async () => {
       process.env.STORAGE_PROVIDER = 's3';
-      process.env.STORAGE_S3_ENDPOINT = 'env.host';
+      process.env.STORAGE_S3_ENDPOINT = 'https://env.host';
       process.env.STORAGE_S3_ACCESS_KEY = 'accessKey';
       process.env.STORAGE_S3_SECRET_KEY = 'secretKey';
       const moduleRef = await Test.createTestingModule({
@@ -200,7 +204,7 @@ describe('StorageModule', () => {
           strict: false,
         });
         expect(options.provider).toBe('s3');
-        expect(options.s3.endPoint).toBe('env.host');
+        expect(options.s3.endpoint).toBe('https://env.host');
         expect(
           moduleRef.get(StorageConnection, { strict: false }),
         ).toBeInstanceOf(StorageConnection);
@@ -213,7 +217,7 @@ describe('StorageModule', () => {
   describe('module options', () => {
     const s3Options = {
       provider: 's3' as const,
-      s3: { endPoint: 'play.min.io', accessKey: 'a', secretKey: 'b' },
+      s3: { region: 'us-east-1', endpoint: 'https://play.min.io' },
     };
 
     it('registers the connection under a custom token', async () => {
@@ -277,7 +281,7 @@ describe('StorageModule', () => {
       const dynamicModule = StorageCoreModule.forRoot({
         useValue: {
           provider: 's3',
-          s3: { endPoint: 'play.min.io', accessKey: 'a', secretKey: 'b' },
+          s3: { region: 'us-east-1', endpoint: 'https://play.min.io' },
         },
       });
       const tokens = (dynamicModule.providers as any[]).map(p =>
