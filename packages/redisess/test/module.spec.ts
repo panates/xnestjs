@@ -3,6 +3,7 @@ import {
   type INestApplication,
   Inject,
   Injectable,
+  Logger,
   Module,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -138,5 +139,76 @@ describe('RedisessModule option types', () => {
     expect(typeof forRoot).toStrictEqual('function');
     // @ts-expect-error useFactory is required
     expect(() => RedisessModule.forRootAsync({ inject: [] })).toThrow();
+  });
+});
+
+describe('RedisessCoreModule', () => {
+  it('reads the session options from the environment when forRoot has no useValue', () => {
+    process.env.TEST_CORE_SESSION_NAMESPACE = 'env-namespace';
+    try {
+      const dynamicModule = RedisessModule.forRoot({
+        envPrefix: 'TEST_CORE_SESSION_',
+      });
+      const imported = dynamicModule.imports![0] as DynamicModule;
+      const provider = imported.providers!.find(
+        (p: any) => p.provide === REDISESS_SESSION_OPTIONS,
+      ) as any;
+      expect(provider.useValue.namespace).toStrictEqual('env-namespace');
+      expect(provider.useValue.client).toBeUndefined();
+    } finally {
+      delete process.env.TEST_CORE_SESSION_NAMESPACE;
+    }
+  });
+
+  it('provides a Logger with the given context when logger is a string', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        RedisessModule.forRoot({
+          useValue: { client, namespace: 'test' },
+          logger: 'Sessions',
+        }),
+      ],
+    }).compile();
+    try {
+      const logger = moduleRef.get(Logger);
+      expect(logger).toBeInstanceOf(Logger);
+      expect((logger as any).context).toStrictEqual('Sessions');
+    } finally {
+      await moduleRef.close();
+    }
+  });
+
+  it('provides the given Logger instance', async () => {
+    const custom = new Logger('Custom');
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        RedisessModule.forRoot({
+          useValue: { client, namespace: 'test' },
+          logger: custom,
+        }),
+      ],
+    }).compile();
+    try {
+      expect(moduleRef.get(Logger)).toBe(custom);
+    } finally {
+      await moduleRef.close();
+    }
+  });
+
+  it('quits the session manager at shutdown', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        RedisessModule.forRoot({ useValue: { client, namespace: 'test' } }),
+      ],
+    }).compile();
+    const sessionManager = moduleRef.get(SessionManager);
+    let quits = 0;
+    const quit = sessionManager.quit;
+    sessionManager.quit = function (this: SessionManager) {
+      quits++;
+      return quit.apply(this);
+    };
+    await moduleRef.close();
+    expect(quits).toStrictEqual(1);
   });
 });
