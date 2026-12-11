@@ -67,10 +67,9 @@ export interface StorageModuleAsyncOptions
   /**
    * Function that returns the provider and connection settings, or a promise of
    * them. It gets the providers listed in `inject` as arguments. Fields that it
-   * does not set are read from env variables. Required: `forRootAsync()` throws
-   * when it is missing.
+   * does not set are read from env variables.
    */
-  useFactory?: (...args: any[]) => Promise<StorageOptions> | StorageOptions;
+  useFactory: (...args: any[]) => Promise<StorageOptions> | StorageOptions;
   /**
    * Providers to pass to `useFactory`, in order. The modules that export them
    * must be listed in `imports`.
@@ -89,10 +88,10 @@ interface BaseModuleOptions {
    */
   envPrefix?: string;
   /**
-   * A `Logger`, or a context name to create a new `Logger` with. It is
-   * registered as the `Logger` provider inside the storage module.
+   * A `Logger`, or a context name to create a new `Logger` with.
+   * It has no effect yet: the storage module does not log anything.
    */
-  // Registered as a Logger provider in StorageCoreModule, but nothing uses it yet.
+  // Registered as the Logger provider in StorageCoreModule for later use.
   logger?: Logger | string;
   /**
    * If `true`, the module is global and every module can inject the connection.

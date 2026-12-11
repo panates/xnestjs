@@ -7,7 +7,9 @@ import type {
 
 /**
  * NestJS module that provides a `StorageConnection` for file storage.
- * Register it once with `forRoot()` or `forRootAsync()`.
+ * Register it once with `forRoot()` or `forRootAsync()`. The module that imports
+ * it can inject the connection; set `global: true` to make it available to every
+ * module.
  */
 @Module({})
 export class StorageModule {
@@ -32,9 +34,11 @@ export class StorageModule {
    * ```
    */
   static forRoot(options?: StorageModuleOptions): DynamicModule {
+    const coreModule = StorageCoreModule.forRoot(options || {});
     return {
       module: StorageModule,
-      imports: [StorageCoreModule.forRoot(options || {})],
+      imports: [coreModule],
+      exports: [coreModule],
     };
   }
 
@@ -59,9 +63,11 @@ export class StorageModule {
    * ```
    */
   static forRootAsync(options: StorageModuleAsyncOptions): DynamicModule {
+    const coreModule = StorageCoreModule.forRootAsync(options);
     return {
       module: StorageModule,
-      imports: [StorageCoreModule.forRootAsync(options)],
+      imports: [coreModule],
+      exports: [coreModule],
     };
   }
 }

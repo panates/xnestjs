@@ -12,8 +12,6 @@ import type {
   StorageOptions,
 } from './types.js';
 
-const CLIENT_TOKEN = Symbol('CLIENT_TOKEN');
-
 /**
  * Internal module that registers the storage connection.
  * Use `StorageModule` in your application instead.
@@ -51,6 +49,7 @@ export class StorageCoreModule {
    * @throws AssertionError if `useFactory` is missing.
    */
   static forRootAsync(asyncOptions: StorageModuleAsyncOptions): DynamicModule {
+    // useFactory is required by the type; this check is for JavaScript callers.
     assert.ok(asyncOptions.useFactory, 'useFactory is required');
     return this._createDynamicModule(asyncOptions, {
       global: asyncOptions.global,
@@ -59,7 +58,7 @@ export class StorageCoreModule {
           provide: STORAGE_OPTIONS,
           inject: asyncOptions.inject,
           useFactory: async (...args) => {
-            const opts = await asyncOptions.useFactory!(...args);
+            const opts = await asyncOptions.useFactory(...args);
             return getStorageConfig(opts, asyncOptions.envPrefix);
           },
         },
@@ -90,10 +89,6 @@ export class StorageCoreModule {
             `Unknown Storage provider (${storageOptions.provider})`,
           );
         },
-      },
-      {
-        provide: CLIENT_TOKEN,
-        useExisting: token,
       },
       {
         provide: Logger,

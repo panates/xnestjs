@@ -1,6 +1,6 @@
 # @xnestjs/storage
 
-NestJS extension library for Storage solutions (S3,GS)
+NestJS extension library for file storage on Amazon S3 and S3-compatible servers (such as MinIO)
 
 [![NPM Version][npm-image]][npm-url]
 [![NPM Downloads][downloads-image]][downloads-url]
@@ -47,17 +47,19 @@ export class MyModule {}
 
 ### Register async
 
-An example of nestjs module that import the @xnestjs/mongodb async
+An example of nestjs module that import the @xnestjs/storage async
 
 ```ts
 // module.ts
 import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { StorageModule } from '@xnestjs/storage';
 
 @Module({
   imports: [
     StorageModule.forRootAsync({
-      inject: [ConfigModule],
+      imports: [ConfigModule],
+      inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
         provider: 's3',
         s3: {
