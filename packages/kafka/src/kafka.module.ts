@@ -9,8 +9,8 @@ import type { KafkaModuleAsyncOptions, KafkaModuleOptions } from './types.js';
  * Options are read from the module options first, then from environment
  * variables that start with `KAFKA_` (see the package README).
  * At startup the module checks that the brokers can be reached, unless
- * `lazyConnect` is true. At shutdown it disconnects the producers and
- * consumers created after startup.
+ * `lazyConnect` is true. At shutdown it disconnects the admin clients,
+ * producers and consumers created after startup.
  */
 @Module({})
 export class KafkaModule {
@@ -18,7 +18,10 @@ export class KafkaModule {
    * Registers a Kafka client with options known at import time.
    *
    * @param options - Module options. Connection options go in `useValue`.
-   * @returns The dynamic module to put in `imports`.
+   * @returns The dynamic module to put in `imports`. It exports the client,
+   * so providers of the importing module can inject it.
+   * @throws TypeError when a numeric environment variable is not an integer.
+   * @throws Error when an SSL certificate or key file cannot be read.
    *
    * @example
    * ```ts
@@ -33,9 +36,11 @@ export class KafkaModule {
    * ```
    */
   static forRoot(options: KafkaModuleOptions): DynamicModule {
+    const core = KafkaCoreModule.forRoot(options);
     return {
       module: KafkaModule,
-      imports: [KafkaCoreModule.forRoot(options)],
+      imports: [core],
+      exports: [core],
     };
   }
 
@@ -45,7 +50,8 @@ export class KafkaModule {
    *
    * @param options - Module options. `useFactory` returns the connection
    * options.
-   * @returns The dynamic module to put in `imports`.
+   * @returns The dynamic module to put in `imports`. It exports the client,
+   * so providers of the importing module can inject it.
    * @throws AssertionError when `useFactory` is not given.
    *
    * @example
@@ -65,9 +71,11 @@ export class KafkaModule {
    * ```
    */
   static forRootAsync(options: KafkaModuleAsyncOptions): DynamicModule {
+    const core = KafkaCoreModule.forRootAsync(options);
     return {
       module: KafkaModule,
-      imports: [KafkaCoreModule.forRootAsync(options)],
+      imports: [core],
+      exports: [core],
     };
   }
 }

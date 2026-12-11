@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { expect } from 'expect';
 import { getKafkaConfig } from '../src/get-kafka-config.js';
 
@@ -84,27 +87,55 @@ describe('getKafkaConfig', () => {
     });
   });
 
-  it('builds SSL options when SSL is on', () => {
-    setEnv({
-      SSL: 'true',
-      SSL_CA_CERT: 'ca',
-      SSL_CERT_FILE: 'cert',
-      SSL_KEY_FILE: 'key',
-      SSL_KEY_PASSPHRASE: 'phrase',
-      SSL_REJECT_UNAUTHORIZED: 'true',
+  describe('SSL', () => {
+    let dir: string;
+
+    beforeEach(() => {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xnestjs-kafka-'));
     });
-    const ssl = getKafkaConfig({}, PREFIX).ssl as any;
-    expect(ssl.ca).toStrictEqual(['ca']);
-    expect(ssl.cert).toStrictEqual('cert');
-    expect(ssl.key).toStrictEqual('key');
-    expect(ssl.passphrase).toStrictEqual('phrase');
-    expect(ssl.rejectUnauthorized).toStrictEqual(true);
-    expect(
-      ssl.checkServerIdentity('k1', { subject: { CN: 'k1' } }),
-    ).toBeUndefined();
-    expect(
-      ssl.checkServerIdentity('k1', { subject: { CN: 'other' } }),
-    ).toBeInstanceOf(Error);
+
+    afterEach(() => {
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    it('reads the certificate and key files and keeps the CA as content', () => {
+      const certFile = path.join(dir, 'cert.pem');
+      const keyFile = path.join(dir, 'key.pem');
+      fs.writeFileSync(certFile, 'CERT CONTENT');
+      fs.writeFileSync(keyFile, 'KEY CONTENT');
+      setEnv({
+        SSL: 'true',
+        SSL_CA_CERT: 'CA CONTENT',
+        SSL_CERT_FILE: certFile,
+        SSL_KEY_FILE: keyFile,
+        SSL_KEY_PASSPHRASE: 'phrase',
+        SSL_REJECT_UNAUTHORIZED: 'true',
+      });
+      const ssl = getKafkaConfig({}, PREFIX).ssl as any;
+      expect(ssl.ca).toStrictEqual(['CA CONTENT']);
+      expect(String(ssl.cert)).toStrictEqual('CERT CONTENT');
+      expect(String(ssl.key)).toStrictEqual('KEY CONTENT');
+      expect(ssl.passphrase).toStrictEqual('phrase');
+      expect(ssl.rejectUnauthorized).toStrictEqual(true);
+      expect(ssl).not.toHaveProperty('checkServerIdentity');
+    });
+
+    it('sets only the options whose environment variables are set', () => {
+      setEnv({ SSL: 'true' });
+      expect(getKafkaConfig({}, PREFIX).ssl).toStrictEqual({});
+    });
+
+    it('reads SSL_REJECT_UNAUTHORIZED=false', () => {
+      setEnv({ SSL: 'true', SSL_REJECT_UNAUTHORIZED: 'false' });
+      const ssl = getKafkaConfig({}, PREFIX).ssl as any;
+      expect(ssl.rejectUnauthorized).toStrictEqual(false);
+      expect(ssl).not.toHaveProperty('ca');
+    });
+
+    it('throws when a file does not exist', () => {
+      setEnv({ SSL: 'true', SSL_CERT_FILE: path.join(dir, 'missing.pem') });
+      expect(() => getKafkaConfig({}, PREFIX)).toThrow(/ENOENT/);
+    });
   });
 
   for (const mechanism of ['plain', 'scram-sha-256', 'scram-sha-512']) {

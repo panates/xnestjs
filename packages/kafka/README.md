@@ -45,20 +45,25 @@ An example of nestjs module that import the @xnestjs/kafka async
 ```ts
 // module.ts
 import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { KafkaModule } from '@xnestjs/kafka';
 
 @Module({
   imports: [
     KafkaModule.forRootAsync({
-      inject: [ConfigModule],
+      imports: [ConfigModule],
+      inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
-        brokers: config.get('KAFKA_BROKERS'),
+        brokers: config.get<string>('KAFKA_BROKERS', 'localhost').split(','),
       }),
     }),
   ],
 })
 export class MyModule {}
 ```
+
+The module exports the `Kafka` client, so providers of the module that imports `KafkaModule` can inject it.
+Set `global: true` to inject it in every module.
 
 ## Environment Variables
 
@@ -74,20 +79,20 @@ All environment variables starts with prefix (KAFKA\_). This can be configured w
 | `KAFKA_CLIENT_ID`               | String    |                       |                                                                                                                                                                                                        |
 | `KAFKA_SASL`                    | Enum      |                       | Defines the SASL Mechanism. Accepted values are (`plain`, `scram-sha-256`, `scram-sha-512`, `aws`)                                                                                                     |
 | `KAFKA_SSL`                     | Boolean   | `false`               | Enabled the SSL connection                                                                                                                                                                             |
-| `KAFKA_SSL_CA_CERT`             | String    |                       | Optionally override the trusted CA certificates. Default is to trust the well-known CAs curated by Mozilla. Mozilla's CAs are completely replaced when CAs are explicitly specified using this option. |
-| `KAFKA_SSL_CERT_FILE`           | String    |                       | The File that contains Cert chains in PEM format.                                                                                                                                                      |
-| `KAFKA_SSL_KEY_FILE`            | String    |                       | The File that contains private keys in PEM format.                                                                                                                                                     |
-| `KAFKA_SSL_KEY_PASSPHRASE`      | String    |                       | PFX or PKCS12 encoded private key and certificate chain.                                                                                                                                               |
-| `KAFKA_SSL_REJECT_UNAUTHORIZED` | Boolean   |                       | If true the server will reject any connection which is notauthorized with the list of supplied CAs. This option only has an effect if requestCert is true.                                             |
+| `KAFKA_SSL_CA_CERT`             | String    |                       | CA certificate in PEM format (the content, not a file path). Overrides the trusted CA certificates. Default is to trust the well-known CAs curated by Mozilla.                                         |
+| `KAFKA_SSL_CERT_FILE`           | String    |                       | Path of the file that contains the certificate chain in PEM format. The file is read at startup.                                                                                                     |
+| `KAFKA_SSL_KEY_FILE`            | String    |                       | Path of the file that contains the private key in PEM format. The file is read at startup.                                                                                                          |
+| `KAFKA_SSL_KEY_PASSPHRASE`      | String    |                       | Passphrase of the private key                                                                                                                                                                          |
+| `KAFKA_SSL_REJECT_UNAUTHORIZED` | Boolean   | `true`                | If true the client rejects a server certificate that is not authorized with the list of supplied CAs.                                                                                                 |
 | `KAFKA_CONNECT_TIMEOUT`         | Number    |                       |                                                                                                                                                                                                        |
 | `KAFKA_AUTH_TIMEOUT`            | Number    |                       |                                                                                                                                                                                                        |
 | `KAFKA_REAUTH_THRESHOLD`        | Number    |                       |                                                                                                                                                                                                        |
 | `KAFKA_REQUEST_TIMEOUT`         | Number    |                       |                                                                                                                                                                                                        |
-| `KAFKA_ENFORCE_REQUEST_TIMEOUT` | Number    |                       |                                                                                                                                                                                                        |
+| `KAFKA_ENFORCE_REQUEST_TIMEOUT` | Boolean   |                       |                                                                                                                                                                                                        |
 | `KAFKA_RETRIES`                 | Number    |                       |                                                                                                                                                                                                        |
 | `KAFKA_RETRY_MAX_TIME`          | Number    |                       |                                                                                                                                                                                                        |
 | `KAFKA_RETRY_INITIAL_TIME`      | Number    |                       |                                                                                                                                                                                                        |
-| `KAFKA_LAZY_CONNECT`            | Boolean   | `false`               | If true, defers connecting to Kafka until a message is sent/received.                                                                                                                                  |
+| `KAFKA_LAZY_CONNECT`            | Boolean   | `false`               | If true, skips the broker connection check at application startup. Producers and consumers still connect when you call `connect()`. |
 
 ### SASL Environment Variables
 

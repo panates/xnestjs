@@ -42,6 +42,7 @@ export class KafkaCoreModule
    * `useValue`.
    * @returns The dynamic module.
    * @throws TypeError when a numeric environment variable is not an integer.
+   * @throws Error when an SSL certificate or key file cannot be read.
    */
   static forRoot(moduleOptions: KafkaModuleOptions): DynamicModule {
     const connectionOptions = getKafkaConfig(
@@ -126,11 +127,8 @@ export class KafkaCoreModule
       imports: (opts as KafkaModuleAsyncOptions).imports,
       ...metadata,
       providers,
-      exports: [KAFKA_CONNECTION_OPTIONS, ...(metadata.exports ?? [])],
+      exports: [KAFKA_CONNECTION_OPTIONS, token, ...(metadata.exports ?? [])],
     } as DynamicModule;
-    // Only KAFKA_CONNECTION_OPTIONS is exported, not the client token, and
-    // KafkaModule does not re-export this module. So the client cannot be
-    // injected from the importing module, even with global: true.
   }
 
   private _admins = new Set<Admin>();
@@ -152,14 +150,14 @@ export class KafkaCoreModule
    * Called by NestJS at application startup.
    *
    * @remarks
-   * Wraps `client.consumer` and `client.producer` so the module tracks every
-   * consumer and producer created from now on. One that emits its disconnect
-   * event is no longer tracked. Instances created before this hook runs, and
-   * admin clients, are not tracked.
+   * Wraps `client.admin`, `client.consumer` and `client.producer` so the
+   * module tracks every admin client, consumer and producer created from now
+   * on. One that emits its disconnect event is no longer tracked. Instances
+   * created before this hook runs are not tracked.
    *
    * Then, unless `lazyConnect` is true, it checks that the brokers can be
    * reached: it connects an admin client, fetches topic metadata and
-   * disconnects.
+   * disconnects. This admin client is not tracked after the check.
    *
    * @returns A promise that resolves when the check is done.
    * @throws The connection error when the brokers cannot be reached. This stops
@@ -168,6 +166,13 @@ export class KafkaCoreModule
   async onApplicationBootstrap() {
     const options = this.connectionOptions;
     const _this = this;
+    const oldAdminFn = this.client.admin;
+    this.client.admin = function (...args: any[]) {
+      const instance = oldAdminFn.apply(this, args as any);
+      _this._admins.add(instance);
+      instance.on('admin.disconnect', () => _this._admins.delete(instance));
+      return instance;
+    };
     const oldConsumerFn = this.client.consumer;
     this.client.consumer = function (...args: any[]) {
       const instance = oldConsumerFn.apply(this, args as any);
@@ -189,7 +194,7 @@ export class KafkaCoreModule
 
     if (options.lazyConnect || !options.brokers) return;
     const brokersText = Array.isArray(options.brokers)
-      ? colors.blue(options.brokers.join(','))
+      ? options.brokers.join(',')
       : '';
     const logTimer = setTimeout(() => {
       this.logger?.verbose(
@@ -208,18 +213,19 @@ export class KafkaCoreModule
       this.logger?.error('Kafka connection failed: ' + error.message);
       throw error;
     } finally {
+      // Do not rely on the disconnect event to stop tracking this admin client.
+      this._admins.delete(admin);
       await admin.disconnect();
     }
   }
 
   /**
    * Called by NestJS at application shutdown. Disconnects every tracked
-   * consumer and producer.
+   * admin client, consumer and producer.
    *
    * @returns A promise that resolves when all disconnects have settled. It
    * does not reject when a disconnect fails.
    */
-  // _admins is never filled, because client.admin is not wrapped.
   onApplicationShutdown() {
     return Promise.allSettled([
       ...Array.from(this._admins).map(x => x.disconnect()),
