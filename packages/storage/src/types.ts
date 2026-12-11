@@ -1,13 +1,30 @@
+import type { S3ClientConfig } from '@aws-sdk/client-s3';
 import type { InjectionToken, Logger, ModuleMetadata } from '@nestjs/common';
-import type * as minio from 'minio';
 
 /**
- * Connection settings for an S3-compatible server (Amazon S3, MinIO and others).
- * These are the `minio` client options plus `rejectUnauthorized`.
- * Set `rejectUnauthorized` to `false` to accept TLS certificates that cannot be
- * verified, such as self-signed ones.
+ * Connection settings for the S3 provider. This is the `S3ClientConfig` of
+ * `@aws-sdk/client-s3`, passed to `new S3Client()` as it is, so every AWS SDK
+ * option works here (`region`, `endpoint`, `credentials`, `forcePathStyle`,
+ * `requestHandler` and the rest).
+ *
+ * @example
+ * Amazon S3, with credentials from the AWS default chain:
+ * ```ts
+ * const s3: S3Config = { region: 'eu-central-1' };
+ * ```
+ *
+ * @example
+ * An S3-compatible server such as MinIO:
+ * ```ts
+ * const s3: S3Config = {
+ *   endpoint: 'http://localhost:9000',
+ *   region: 'us-east-1',
+ *   forcePathStyle: true,
+ *   credentials: { accessKeyId: 'key', secretAccessKey: 'secret' },
+ * };
+ * ```
  */
-export type S3Config = minio.ClientOptions & { rejectUnauthorized?: boolean };
+export type S3Config = S3ClientConfig;
 
 /**
  * Name of a storage backend. Only `s3` is supported.
@@ -15,8 +32,8 @@ export type S3Config = minio.ClientOptions & { rejectUnauthorized?: boolean };
 export type StorageProvider = 's3'; // | 'gs';
 
 /**
- * Options that select the S3 provider. It works with Amazon S3 and any
- * S3-compatible server, such as MinIO.
+ * Options that select the S3 provider. It works with Amazon S3 and with
+ * S3-compatible servers such as MinIO.
  */
 export interface S3StorageOptions {
   /**
@@ -25,14 +42,22 @@ export interface S3StorageOptions {
    */
   provider: 's3';
   /**
-   * Connection settings for the S3 server. A field that is not set here is read
-   * from its env variable: `STORAGE_S3_ENDPOINT`, `STORAGE_S3_PORT`,
-   * `STORAGE_S3_SSL`, `STORAGE_S3_ACCESS_KEY`, `STORAGE_S3_SECRET_KEY`,
-   * `STORAGE_S3_SESSION_TOKEN`, `STORAGE_S3_PART_SIZE`, `STORAGE_S3_PATH_STYLE`
-   * and `STORAGE_S3_ACC_ENDPOINT` (for `s3AccelerateEndpoint`).
-   * Change the `STORAGE_` prefix with the `envPrefix` module option.
+   * AWS SDK client settings. A setting that is not given here is read from its
+   * env variable: `STORAGE_S3_REGION`, `STORAGE_S3_ENDPOINT`,
+   * `STORAGE_S3_FORCE_PATH_STYLE`, `STORAGE_S3_ACCELERATE`, and
+   * `STORAGE_S3_ACCESS_KEY`, `STORAGE_S3_SECRET_KEY` and
+   * `STORAGE_S3_SESSION_TOKEN` for `credentials`. Settings that are still
+   * missing come from the AWS SDK itself (for example `AWS_REGION` and the
+   * default credential chain). Change the `STORAGE_` prefix with the
+   * `envPrefix` module option.
    */
   s3: S3Config;
+  /**
+   * Size in bytes of each part when a stream or file is uploaded in parts.
+   * Read from `STORAGE_S3_PART_SIZE` when not set. The AWS SDK default
+   * (5 MiB, also the smallest allowed size) is used when neither is set.
+   */
+  partSize?: number;
 }
 
 // /**
@@ -123,8 +148,8 @@ export interface ObjectInfo {
   /** Time the object was last changed. */
   lastModified: Date;
   /**
-   * Other metadata of the object. Custom metadata keys come back in lower case.
-   * Other stored headers, such as `cache-control`, are also here.
+   * Custom metadata of the object (the `x-amz-meta-*` headers without the
+   * prefix), with keys in lower case. `originalName` is not repeated here.
    */
   metadata: Record<string, any>;
 }

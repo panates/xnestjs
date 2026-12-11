@@ -25,10 +25,9 @@ export class StorageModule {
    * @example
    * ```ts
    * StorageModule.forRoot({
-   *   global: true,
    *   useValue: {
    *     provider: 's3',
-   *     s3: { endPoint: 'play.min.io', accessKey: 'key', secretKey: 'secret' },
+   *     s3: { region: 'eu-central-1' },
    *   },
    * });
    * ```
@@ -57,7 +56,7 @@ export class StorageModule {
    *   inject: [ConfigService],
    *   useFactory: (config: ConfigService) => ({
    *     provider: 's3',
-   *     s3: { endPoint: config.get('S3_ENDPOINT') },
+   *     s3: { region: config.get('AWS_REGION') },
    *   }),
    * });
    * ```
