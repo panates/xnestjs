@@ -3,6 +3,7 @@ import {
   type INestApplication,
   Inject,
   Injectable,
+  Logger,
   Module,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -244,6 +245,60 @@ describe('ElasticsearchModule', () => {
     }
   });
 
+  it('forRoot - works without options', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [ElasticsearchModule.forRoot()],
+    }).compile();
+    try {
+      const options = moduleRef.get(ELASTICSEARCH_CONNECTION_OPTIONS, {
+        strict: false,
+      });
+      expect(options.node).toEqual('http://localhost:9200');
+      expect(
+        moduleRef.get(ElasticsearchService, { strict: false }),
+      ).toBeInstanceOf(ElasticsearchService);
+    } finally {
+      await moduleRef.close();
+    }
+  });
+
+  it('forRoot - creates a Logger from a context name', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        ElasticsearchModule.forRoot({
+          logger: 'MyElastic',
+          useValue: { lazyConnect: true },
+        }),
+      ],
+    }).compile();
+    try {
+      const core = moduleRef.get(ElasticsearchCoreModule, { strict: false });
+      const logger = (core as any).logger;
+      expect(logger).toBeInstanceOf(Logger);
+      expect(logger.context).toEqual('MyElastic');
+    } finally {
+      await moduleRef.close();
+    }
+  });
+
+  it('forRoot - uses the given Logger instance', async () => {
+    const logger = new Logger('Given');
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        ElasticsearchModule.forRoot({
+          logger,
+          useValue: { lazyConnect: true },
+        }),
+      ],
+    }).compile();
+    try {
+      const core = moduleRef.get(ElasticsearchCoreModule, { strict: false });
+      expect((core as any).logger).toBe(logger);
+    } finally {
+      await moduleRef.close();
+    }
+  });
+
   describe('startup with a logger that has only log, error and warn', () => {
     function createLogger() {
       const calls: string[] = [];
@@ -279,6 +334,39 @@ describe('ElasticsearchModule', () => {
       expect(calls).toStrictEqual([
         'log: ElasticSearch connection established',
       ]);
+    });
+
+    it('logs the nodes as verbose while waiting for a slow ping', async () => {
+      const { logger, calls } = createLogger();
+      (logger as any).verbose = (m: string) =>
+        // eslint-disable-next-line no-control-regex
+        calls.push('verbose: ' + m.replace(/\x1b\[[0-9;]*m/g, ''));
+      const client = { ping: () => Promise.resolve(true) };
+      const core = new ElasticsearchCoreModule(client as any, logger as any, {
+        nodes: ['http://es1:9200', 'http://es2:9200'],
+      });
+      await withImmediateTimers(() => core.onApplicationBootstrap());
+      expect(calls).toStrictEqual([
+        'verbose: Waiting to connect to ElasticSearch [http://es1:9200,http://es2:9200]',
+        'log: ElasticSearch connection established',
+      ]);
+    });
+
+    it('does not ping when lazyConnect is true', async () => {
+      const { logger, calls } = createLogger();
+      let pinged = false;
+      const client = {
+        ping: () => {
+          pinged = true;
+          return Promise.resolve(true);
+        },
+      };
+      const core = new ElasticsearchCoreModule(client as any, logger as any, {
+        lazyConnect: true,
+      });
+      await core.onApplicationBootstrap();
+      expect(pinged).toEqual(false);
+      expect(calls).toStrictEqual([]);
     });
 
     it('logs the error when the ping fails', async () => {

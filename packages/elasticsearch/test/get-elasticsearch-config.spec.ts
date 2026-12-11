@@ -89,6 +89,12 @@ describe('getElasticsearchConfig', () => {
     expect(options.auth).toStrictEqual({ username: 'user', password: 'pass' });
   });
 
+  it('uses an empty password when only AUTH_USERNAME is set', () => {
+    setEnv({ AUTH_USERNAME: 'user' });
+    const options = getElasticsearchConfig({}, PREFIX);
+    expect(options.auth).toStrictEqual({ username: 'user', password: '' });
+  });
+
   it('reads bearer auth', () => {
     setEnv({ AUTH_BEARER: 'token' });
     const options = getElasticsearchConfig({}, PREFIX);
