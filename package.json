@@ -2,7 +2,7 @@
   "name": "xnestjs",
   "description": "NestJS additional packages",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.15.1",
   "license": "MIT",
   "contributors": [
     "Eray Hanoglu <e.hanoglu@panates.com>",
