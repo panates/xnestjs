@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { expect } from 'expect';
 import { getElasticsearchConfig } from '../src/get-elasticsearch-config.js';
 
@@ -106,26 +109,65 @@ describe('getElasticsearchConfig', () => {
     });
   });
 
-  it('builds TLS options when TLS is on', () => {
-    setEnv({
-      TLS: 'true',
-      TLS_CA_CERT: 'ca',
-      TLS_CERT_FILE: 'cert',
-      TLS_KEY_FILE: 'key',
-      TLS_KEY_PASSPHRASE: 'phrase',
-      TLS_REJECT_UNAUTHORIZED: 'true',
+  describe('TLS', () => {
+    let tmpDir: string;
+    let certFile: string;
+    let keyFile: string;
+
+    beforeEach(() => {
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'xnestjs-elastic-'));
+      certFile = path.join(tmpDir, 'cert.pem');
+      keyFile = path.join(tmpDir, 'key.pem');
+      fs.writeFileSync(certFile, 'CERT CONTENT');
+      fs.writeFileSync(keyFile, 'KEY CONTENT');
     });
-    const tls = getElasticsearchConfig({}, PREFIX).tls!;
-    expect(tls.ca).toStrictEqual(['ca']);
-    expect(tls.cert).toStrictEqual('cert');
-    expect(tls.key).toStrictEqual('key');
-    expect(tls.passphrase).toStrictEqual('phrase');
-    expect(tls.rejectUnauthorized).toStrictEqual(true);
-    const check = tls.checkServerIdentity!;
-    expect(check('es1', { subject: { CN: 'es1' } } as any)).toBeUndefined();
-    expect(check('es1', { subject: { CN: 'other' } } as any)).toBeInstanceOf(
-      Error,
-    );
+
+    afterEach(() => {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    it('reads the cert and key files and keeps the CA content', () => {
+      setEnv({
+        TLS: 'true',
+        TLS_CA_CERT: 'CA CONTENT',
+        TLS_CERT_FILE: certFile,
+        TLS_KEY_FILE: keyFile,
+        TLS_KEY_PASSPHRASE: 'phrase',
+        TLS_REJECT_UNAUTHORIZED: 'false',
+      });
+      const tls = getElasticsearchConfig({}, PREFIX).tls!;
+      expect(tls.ca).toStrictEqual(['CA CONTENT']);
+      expect(String(tls.cert)).toStrictEqual('CERT CONTENT');
+      expect(String(tls.key)).toStrictEqual('KEY CONTENT');
+      expect(tls.passphrase).toStrictEqual('phrase');
+      expect(tls.rejectUnauthorized).toStrictEqual(false);
+    });
+
+    it('sets no custom server identity check', () => {
+      setEnv({ TLS: 'true', TLS_CA_CERT: 'CA CONTENT' });
+      const tls = getElasticsearchConfig({}, PREFIX).tls!;
+      expect(tls.checkServerIdentity).toBeUndefined();
+    });
+
+    it('sets only the fields whose variables are set', () => {
+      setEnv({ TLS: 'true' });
+      const tls = getElasticsearchConfig({}, PREFIX).tls!;
+      expect(tls).toStrictEqual({});
+    });
+
+    it('sets rejectUnauthorized to true when its variable is true', () => {
+      setEnv({ TLS: 'true', TLS_REJECT_UNAUTHORIZED: 'true' });
+      const tls = getElasticsearchConfig({}, PREFIX).tls!;
+      expect(tls.rejectUnauthorized).toStrictEqual(true);
+    });
+
+    it('throws when the cert file does not exist', () => {
+      setEnv({
+        TLS: 'true',
+        TLS_CERT_FILE: path.join(tmpDir, 'missing.pem'),
+      });
+      expect(() => getElasticsearchConfig({}, PREFIX)).toThrow(/ENOENT/);
+    });
   });
 
   it('leaves TLS unset when TLS is off', () => {

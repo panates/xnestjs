@@ -10,10 +10,9 @@ import type {
  * of `@nestjs/elasticsearch`). Options come from code, from environment
  * variables (prefix `ELASTIC_` by default), or both.
  *
- * Register it with `global: true` so other modules can inject the client.
+ * The module that imports it can inject the client. Set `global: true` to
+ * make the client available in every module.
  */
-// This wrapper does not re-export the core module, so without `global: true`
-// the importing module cannot inject the client.
 export class ElasticsearchModule {
   /**
    * Registers the client with options known at startup.
@@ -30,7 +29,6 @@ export class ElasticsearchModule {
    * @Module({
    *   imports: [
    *     ElasticsearchModule.forRoot({
-   *       global: true,
    *       useValue: { node: 'http://localhost:9200' },
    *     }),
    *   ],
@@ -39,9 +37,11 @@ export class ElasticsearchModule {
    * ```
    */
   static forRoot(options?: ElasticsearchModuleOptions): DynamicModule {
+    const core = ElasticsearchCoreModule.forRoot(options || {});
     return {
       module: ElasticsearchModule,
-      imports: [ElasticsearchCoreModule.forRoot(options || {})],
+      imports: [core],
+      exports: [core],
     };
   }
 
@@ -58,7 +58,7 @@ export class ElasticsearchModule {
    * @Module({
    *   imports: [
    *     ElasticsearchModule.forRootAsync({
-   *       global: true,
+   *       imports: [ConfigModule],
    *       inject: [ConfigService],
    *       useFactory: (config: ConfigService) => ({
    *         node: config.get('ELASTIC_NODE'),
@@ -70,9 +70,11 @@ export class ElasticsearchModule {
    * ```
    */
   static forRootAsync(options: ElasticsearchModuleAsyncOptions): DynamicModule {
+    const core = ElasticsearchCoreModule.forRootAsync(options);
     return {
       module: ElasticsearchModule,
-      imports: [ElasticsearchCoreModule.forRootAsync(options)],
+      imports: [core],
+      exports: [core],
     };
   }
 }

@@ -60,10 +60,8 @@ export interface ElasticsearchModuleOptions extends BaseModuleOptions {
 /**
  * Options for `ElasticsearchModule.forRootAsync`.
  *
- * The `imports` field (modules to import) is accepted, but the module does
- * not apply it in this version. Inject only providers that are global.
+ * `imports` lists modules whose exported providers `useFactory` can inject.
  */
-// TODO: forRootAsync does not pass `imports` to the module metadata.
 export interface ElasticsearchModuleAsyncOptions
   extends BaseModuleOptions, Pick<ModuleMetadata, 'imports'> {
   /**

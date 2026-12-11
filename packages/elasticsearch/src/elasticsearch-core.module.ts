@@ -4,6 +4,7 @@ import {
   type DynamicModule,
   Inject,
   Logger,
+  type LoggerService,
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
   type Provider,
@@ -68,6 +69,7 @@ export class ElasticsearchCoreModule
   ): DynamicModule {
     assert.ok(asyncOptions.useFactory, 'useFactory is required');
     return this._createDynamicModule(asyncOptions, {
+      imports: asyncOptions.imports,
       providers: [
         {
           provide: ELASTICSEARCH_CONNECTION_OPTIONS,
@@ -88,12 +90,19 @@ export class ElasticsearchCoreModule
     const token = opts.token ?? ElasticsearchService;
     const logger =
       typeof opts.logger === 'string' ? new Logger(opts.logger) : opts.logger;
-    const exports = [
-      ELASTICSEARCH_CONNECTION_OPTIONS,
-      ...(metadata.exports ?? []),
-    ];
+    // The connection options provider lives in one inner module that both this
+    // module and the client module of `@nestjs/elasticsearch` import. Nest
+    // creates that module once, so useFactory runs once and every consumer gets
+    // the same options object the client was built from.
+    class InnerProvidersModule {}
+    const optionsModule: DynamicModule = {
+      module: InnerProvidersModule,
+      imports: metadata.imports,
+      providers: metadata.providers,
+      exports: [ELASTICSEARCH_CONNECTION_OPTIONS],
+    };
+    const exports: any[] = [optionsModule, ...(metadata.exports ?? [])];
     const providers: Provider[] = [
-      ...(metadata.providers ?? []),
       {
         provide: Logger,
         useValue: logger,
@@ -115,22 +124,14 @@ export class ElasticsearchCoreModule
       });
     } else exports.push(ElasticsearchModule);
 
-    class InnerProvidersModule {}
-
     return {
       global: opts.global,
       module: ElasticsearchCoreModule,
       providers,
       imports: [
-        ...(metadata.imports ?? []),
+        optionsModule,
         ElasticsearchModule.registerAsync({
-          imports: [
-            {
-              module: InnerProvidersModule,
-              providers: metadata.providers,
-              exports: metadata.providers,
-            },
-          ],
+          imports: [optionsModule],
           inject: [ELASTICSEARCH_CONNECTION_OPTIONS],
           useFactory: async (
             connectionOptions: ElasticsearchConnectionOptions,
@@ -146,7 +147,8 @@ export class ElasticsearchCoreModule
   constructor(
     @Inject(CLIENT_TOKEN)
     protected client: ElasticsearchService,
-    private logger: Logger,
+    @Inject(Logger)
+    private logger: LoggerService,
     @Inject(ELASTICSEARCH_CONNECTION_OPTIONS)
     private connectionOptions: ElasticsearchConnectionOptions,
   ) {
@@ -165,7 +167,7 @@ export class ElasticsearchCoreModule
     if (options.lazyConnect) return;
     const nodes = options.node || options.nodes;
     const logTimer = setTimeout(() => {
-      this.logger?.verbose(
+      this.logger?.verbose?.(
         `Waiting to connect to ElasticSearch [${colors.blue(String(nodes))}]`,
       );
     }, 1000);

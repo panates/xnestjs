@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import process from 'node:process';
 import { clone } from '@jsopen/objects';
 import { toBoolean, toInt } from 'putil-varhelpers';
@@ -20,12 +21,16 @@ import type { ElasticsearchConnectionOptions } from './types.js';
  * A node list with commas is split into an array. `ELASTIC_NODES` is read
  * only when no node is set. With no node at all, `http://localhost:9200`
  * is used. The TLS variables are read only when `tls` is not set and
- * `ELASTIC_TLS` is true. For auth, the first one set of username, bearer
+ * `ELASTIC_TLS` is true. `ELASTIC_TLS_CERT_FILE` and `ELASTIC_TLS_KEY_FILE`
+ * are file paths and are read from disk; `ELASTIC_TLS_CA_CERT` is the PEM
+ * content of the CA certificate. A TLS field is set only when its variable
+ * is set. For auth, the first one set of username, bearer
  * and API key is used.
  *
  * @param moduleOptions - Options set in code.
  * @param prefix - Prefix of the environment variable names. Default: `ELASTIC_`.
  * @returns A new options object with the environment values applied.
+ * @throws An `fs` error when a TLS cert or key file cannot be read.
  *
  * @example
  * ```ts
@@ -59,20 +64,19 @@ export function getElasticsearchConfig(
     options.pingTimeout ?? toInt(env[prefix + 'PING_TIMEOUT']);
 
   if (options.tls == null && toBoolean(env[prefix + 'TLS'])) {
-    options.tls = {
-      ca: [env[prefix + 'TLS_CA_CERT'] || ''],
-      cert: env[prefix + 'TLS_CERT_FILE'],
-      key: env[prefix + 'TLS_KEY_FILE'],
-      passphrase: env[prefix + 'TLS_KEY_PASSPHRASE'],
-      rejectUnauthorized: toBoolean(env[prefix + 'TLS_REJECT_UNAUTHORIZED']),
-      checkServerIdentity: (host, cert) => {
-        if (cert.subject.CN !== host) {
-          return new Error(
-            `Certificate CN (${cert.subject.CN}) does not match host (${host})`,
-          );
-        }
-      },
-    };
+    const tls: NonNullable<ElasticsearchConnectionOptions['tls']> = {};
+    const ca = env[prefix + 'TLS_CA_CERT'];
+    if (ca) tls.ca = [ca];
+    const certFile = env[prefix + 'TLS_CERT_FILE'];
+    if (certFile) tls.cert = fs.readFileSync(certFile);
+    const keyFile = env[prefix + 'TLS_KEY_FILE'];
+    if (keyFile) tls.key = fs.readFileSync(keyFile);
+    const passphrase = env[prefix + 'TLS_KEY_PASSPHRASE'];
+    if (passphrase) tls.passphrase = passphrase;
+    const rejectUnauthorized = env[prefix + 'TLS_REJECT_UNAUTHORIZED'];
+    if (rejectUnauthorized)
+      tls.rejectUnauthorized = toBoolean(rejectUnauthorized);
+    options.tls = tls;
   }
   options.name = options.name ?? env[prefix + 'NAME'];
   if (!options.auth) {

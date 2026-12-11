@@ -1,11 +1,39 @@
-import type { INestApplication } from '@nestjs/common';
+import {
+  type DynamicModule,
+  type INestApplication,
+  Inject,
+  Injectable,
+  Module,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { expect } from 'expect';
+import { ElasticsearchCoreModule } from '../src/elasticsearch-core.module.js';
 import {
   ELASTICSEARCH_CONNECTION_OPTIONS,
   ElasticsearchModule,
   ElasticsearchService,
 } from '../src/index.js';
+
+const NODE_URL = Symbol('NODE_URL');
+
+@Module({
+  providers: [{ provide: NODE_URL, useValue: 'http://config-node:9200' }],
+  exports: [NODE_URL],
+})
+class ConfigModule {}
+
+/** Builds a non-global module whose own provider injects the client. */
+function createConsumerModule(elasticModule: DynamicModule, token: any) {
+  @Injectable()
+  class Consumer {
+    constructor(@Inject(token) public client: ElasticsearchService) {}
+  }
+
+  @Module({ imports: [elasticModule], providers: [Consumer] })
+  class ConsumerModule {}
+
+  return { Consumer, ConsumerModule };
+}
 
 describe('ElasticsearchModule', () => {
   let app: INestApplication;
@@ -109,5 +137,162 @@ describe('ElasticsearchModule', () => {
     expect(elastic2).toBeDefined();
     expect(elastic2).toBeInstanceOf(ElasticsearchService);
     await app.close();
+  });
+
+  describe('injection from the importing module without global', () => {
+    const cases: [string, () => DynamicModule, any][] = [
+      [
+        'forRoot',
+        () => ElasticsearchModule.forRoot({ useValue: { lazyConnect: true } }),
+        ElasticsearchService,
+      ],
+      [
+        'forRootAsync',
+        () =>
+          ElasticsearchModule.forRootAsync({
+            useFactory: () => ({ lazyConnect: true }),
+          }),
+        ElasticsearchService,
+      ],
+      [
+        'forRoot with a custom token',
+        () =>
+          ElasticsearchModule.forRoot({
+            token: 'my-elastic',
+            useValue: { lazyConnect: true },
+          }),
+        'my-elastic',
+      ],
+      [
+        'forRootAsync with a custom token',
+        () =>
+          ElasticsearchModule.forRootAsync({
+            token: 'my-elastic',
+            useFactory: () => ({ lazyConnect: true }),
+          }),
+        'my-elastic',
+      ],
+    ];
+    for (const [name, factory, token] of cases) {
+      it(name, async () => {
+        const { Consumer, ConsumerModule } = createConsumerModule(
+          factory(),
+          token,
+        );
+        const moduleRef = await Test.createTestingModule({
+          imports: [ConsumerModule],
+        }).compile();
+        try {
+          const client = moduleRef.get(Consumer).client;
+          expect(client).toBeInstanceOf(ElasticsearchService);
+          expect(client).toBe(moduleRef.get(token, { strict: false }));
+        } finally {
+          await moduleRef.close();
+        }
+      });
+    }
+  });
+
+  it('forRootAsync - injects providers of asyncOptions.imports', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        ElasticsearchModule.forRootAsync({
+          imports: [ConfigModule],
+          inject: [NODE_URL],
+          useFactory: (node: string) => ({ node, lazyConnect: true }),
+        }),
+      ],
+    }).compile();
+    try {
+      const options = moduleRef.get(ELASTICSEARCH_CONNECTION_OPTIONS, {
+        strict: false,
+      });
+      expect(options.node).toEqual('http://config-node:9200');
+    } finally {
+      await moduleRef.close();
+    }
+  });
+
+  it('forRootAsync - calls useFactory once and shares its options', async () => {
+    let calls = 0;
+    const elasticModule = ElasticsearchModule.forRootAsync({
+      useFactory: () => {
+        calls++;
+        return { node: 'http://factory-node:9200', lazyConnect: true };
+      },
+    });
+    @Injectable()
+    class Consumer {
+      constructor(
+        @Inject(ELASTICSEARCH_CONNECTION_OPTIONS) public options: any,
+      ) {}
+    }
+    @Module({ imports: [elasticModule], providers: [Consumer] })
+    class ConsumerModule {}
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [ConsumerModule],
+    }).compile();
+    try {
+      expect(calls).toEqual(1);
+      const core = moduleRef.get(ElasticsearchCoreModule, { strict: false });
+      expect(moduleRef.get(Consumer).options).toBe(
+        (core as any).connectionOptions,
+      );
+    } finally {
+      await moduleRef.close();
+    }
+  });
+
+  describe('startup with a logger that has only log, error and warn', () => {
+    function createLogger() {
+      const calls: string[] = [];
+      const logger = {
+        log: (m: string) => calls.push('log: ' + m),
+        error: (m: string) => calls.push('error: ' + m),
+        warn: (m: string) => calls.push('warn: ' + m),
+      };
+      return { logger, calls };
+    }
+
+    /** Runs `fn` with `setTimeout` calling its callback at once. */
+    async function withImmediateTimers(fn: () => Promise<unknown>) {
+      const realSetTimeout = globalThis.setTimeout;
+      globalThis.setTimeout = ((cb: () => void) => {
+        cb();
+        return realSetTimeout(() => undefined, 0);
+      }) as any;
+      try {
+        return await fn();
+      } finally {
+        globalThis.setTimeout = realSetTimeout;
+      }
+    }
+
+    it('logs the connection when the ping is slow', async () => {
+      const { logger, calls } = createLogger();
+      const client = { ping: () => Promise.resolve(true) };
+      const core = new ElasticsearchCoreModule(client as any, logger as any, {
+        node: 'http://localhost:9200',
+      });
+      await withImmediateTimers(() => core.onApplicationBootstrap());
+      expect(calls).toStrictEqual([
+        'log: ElasticSearch connection established',
+      ]);
+    });
+
+    it('logs the error when the ping fails', async () => {
+      const { logger, calls } = createLogger();
+      const client = {
+        ping: () => Promise.reject(new Error('refused')),
+      };
+      const core = new ElasticsearchCoreModule(client as any, logger as any, {
+        node: 'http://localhost:9200',
+      });
+      await expect(core.onApplicationBootstrap()).rejects.toThrow('refused');
+      expect(calls).toStrictEqual([
+        'error: ElasticSearch connection failed: refused',
+      ]);
+    });
   });
 });
