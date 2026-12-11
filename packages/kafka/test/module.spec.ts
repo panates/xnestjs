@@ -3,6 +3,7 @@ import {
   type INestApplication,
   Inject,
   Injectable,
+  Logger,
   Module,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -293,6 +294,112 @@ describe('KafkaCoreModule lifecycle', () => {
       ]);
     } finally {
       colors.enabled = enabled;
+    }
+  });
+
+  it('logs and rethrows a connection failure at startup', async () => {
+    const client = createFakeClient();
+    const error = new Error('broker unreachable');
+    client.admin = function () {
+      const instance = createFakeInstance();
+      instance.kind = 'admin';
+      instance.fetchTopicMetadata = async () => Promise.reject(error);
+      client.created.push(instance);
+      return instance;
+    };
+    const errors: string[] = [];
+    const logs: string[] = [];
+    const core = new KafkaCoreModule(
+      client as any,
+      { brokers: ['k1:9092'] },
+      {
+        ...silentLogger,
+        log: (m: string) => logs.push(m),
+        error: (m: string) => errors.push(m),
+      },
+    );
+    await expect(core.onApplicationBootstrap()).rejects.toBe(error);
+    expect(errors).toStrictEqual([
+      'Kafka connection failed: broker unreachable',
+    ]);
+    expect(logs).toStrictEqual([]);
+    // The check admin is disconnected and not tracked after the failure.
+    expect(client.created[0].disconnects).toStrictEqual(1);
+    await core.onApplicationShutdown();
+    expect(client.created[0].disconnects).toStrictEqual(1);
+  });
+
+  it('logs an empty broker list while waiting when brokers is a function', async () => {
+    const originalSetTimeout = globalThis.setTimeout;
+    const callbacks: (() => void)[] = [];
+    globalThis.setTimeout = ((cb: () => void) => {
+      callbacks.push(cb);
+      return originalSetTimeout(() => undefined, 0);
+    }) as any;
+    const messages: string[] = [];
+    let done: Promise<void>;
+    let connect!: () => void;
+    try {
+      const client = createFakeClient();
+      client.admin = function () {
+        const instance = createFakeInstance();
+        instance.kind = 'admin';
+        instance.connect = () =>
+          new Promise<undefined>(resolve => {
+            connect = () => resolve(undefined);
+          });
+        return instance;
+      };
+      const core = new KafkaCoreModule(
+        client as any,
+        { brokers: async () => ['k1:9092'] },
+        { ...silentLogger, verbose: (m: string) => messages.push(m) },
+      );
+      done = core.onApplicationBootstrap();
+    } finally {
+      globalThis.setTimeout = originalSetTimeout;
+    }
+    callbacks.forEach(cb => cb());
+    connect();
+    await done;
+    expect(messages).toStrictEqual([
+      `Waiting to connect to Kafka brokers [${colors.blue('')}]`,
+    ]);
+  });
+});
+
+describe('KafkaCoreModule options', () => {
+  it('reads the connection options from the environment when forRoot has no useValue', () => {
+    process.env.TEST_CORE_KAFKA_BROKERS = 'env-broker:9092';
+    try {
+      const dynamicModule = KafkaModule.forRoot({
+        envPrefix: 'TEST_CORE_KAFKA_',
+      });
+      const core = dynamicModule.imports![0] as DynamicModule;
+      const provider = core.providers!.find(
+        (p: any) => p.provide === KAFKA_CONNECTION_OPTIONS,
+      ) as any;
+      expect(provider.useValue.brokers).toStrictEqual(['env-broker:9092']);
+    } finally {
+      delete process.env.TEST_CORE_KAFKA_BROKERS;
+    }
+  });
+
+  it('provides a Logger with the given context when logger is a string', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        KafkaModule.forRoot({
+          useValue: { lazyConnect: true },
+          logger: 'MyKafka',
+        }),
+      ],
+    }).compile();
+    try {
+      const logger = moduleRef.get(Logger);
+      expect(logger).toBeInstanceOf(Logger);
+      expect((logger as any).context).toStrictEqual('MyKafka');
+    } finally {
+      await moduleRef.close();
     }
   });
 });

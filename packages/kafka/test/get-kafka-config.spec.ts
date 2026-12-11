@@ -166,6 +166,32 @@ describe('getKafkaConfig', () => {
     });
   });
 
+  it('uses empty SASL credentials when only SASL is set', () => {
+    setEnv({ SASL: 'plain' });
+    expect(getKafkaConfig({}, PREFIX).sasl).toStrictEqual({
+      mechanism: 'plain',
+      username: '',
+      password: '',
+    });
+  });
+
+  it('uses empty AWS SASL credentials when only SASL=aws is set', () => {
+    setEnv({ SASL: 'aws' });
+    expect(getKafkaConfig({}, PREFIX).sasl).toStrictEqual({
+      mechanism: 'aws',
+      authorizationIdentity: '',
+      accessKeyId: '',
+      secretAccessKey: '',
+      sessionToken: undefined,
+    });
+  });
+
+  it('keeps the sasl module option over environment variables', () => {
+    setEnv({ SASL: 'plain', SASL_USERNAME: 'env-user' });
+    const sasl = { mechanism: 'plain', username: 'u', password: 'p' } as const;
+    expect(getKafkaConfig({ sasl }, PREFIX).sasl).toStrictEqual(sasl);
+  });
+
   it('ignores an unknown SASL mechanism', () => {
     setEnv({ SASL: 'unknown' });
     expect(getKafkaConfig({}, PREFIX).sasl).toBeUndefined();
