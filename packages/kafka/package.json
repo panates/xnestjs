@@ -1,6 +1,6 @@
 {
   "name": "@xnestjs/kafka",
-  "version": "1.15.1",
+  "version": "2.0.0",
   "private": true,
   "description": "NestJS extension library for Kafka",
   "author": "Panates",
