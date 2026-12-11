@@ -153,6 +153,56 @@ describe('sharedLock', () => {
     expect(taken.refCount).toStrictEqual(0);
   });
 
+  it('tryAcquire with a callback runs it while holding the lock and releases after', async () => {
+    const lock = createFakeLock();
+    const shared = sharedLock(lock as any);
+    const result = await shared.tryAcquire(async () => {
+      expect(shared.refCount).toStrictEqual(1);
+      return 'done';
+    });
+    expect(result).toStrictEqual('done');
+    expect(shared.refCount).toStrictEqual(0);
+    expect(lock.calls.release).toStrictEqual(1);
+  });
+
+  it('tryAcquire with a callback returns false without calling it when the lock is taken', async () => {
+    const lock = createFakeLock({ free: false });
+    const shared = sharedLock(lock as any);
+    let called = false;
+    const result = await shared.tryAcquire(() => {
+      called = true;
+    });
+    expect(result).toStrictEqual(false);
+    expect(called).toStrictEqual(false);
+    expect(lock.calls.release).toStrictEqual(0);
+  });
+
+  it('tryAcquire with a callback releases the lock when the callback throws', async () => {
+    const lock = createFakeLock();
+    const shared = sharedLock(lock as any);
+    await expect(
+      shared.tryAcquire(() => {
+        throw new Error('job failed');
+      }),
+    ).rejects.toThrow('job failed');
+    expect(shared.refCount).toStrictEqual(0);
+    expect(lock.calls.release).toStrictEqual(1);
+  });
+
+  it('ignores errors of the wrapped release and holds nothing after', async () => {
+    const lock = createFakeLock();
+    lock.release = async function () {
+      this.calls.release++;
+      throw new Error('Connection lost');
+    };
+    const shared = sharedLock(lock as any);
+    await shared.acquire();
+    await shared.acquire();
+    await expect(shared.release(true)).resolves.toBeUndefined();
+    expect(shared.refCount).toStrictEqual(0);
+    expect(lock.calls.release).toStrictEqual(1);
+  });
+
   describe('concurrent callers', () => {
     it('a second acquire waits until the first gets the lock', async () => {
       const lock = createDeferredLock();

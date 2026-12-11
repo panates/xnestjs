@@ -192,6 +192,36 @@ describe('RedisModule', () => {
     expect(redisClient.standalone?.options.tls).toStrictEqual(true);
   });
 
+  it('registerClient - parse host url with credentials and no port', async () => {
+    const module = await Test.createTestingModule({
+      imports: [
+        RedisModule.forRoot({
+          useValue: {
+            host: 'redis://user:secret@redis-host',
+            lazyConnect: true,
+          },
+        }),
+      ],
+    }).compile();
+    app = module.createNestApplication();
+    await app.init();
+    const options = (await app.resolve(RedisClient)).standalone!.options;
+    expect(options.host).toStrictEqual('redis-host');
+    expect(options.port).toStrictEqual(6379);
+    expect(options.username).toStrictEqual('user');
+    expect(options.password).toStrictEqual('secret');
+    expect(options.db).toStrictEqual(0);
+    expect(options.tls).toBeUndefined();
+  });
+
+  it('registerClient - refuses options without a host or nodes', async () => {
+    await expect(
+      Test.createTestingModule({
+        imports: [RedisModule.forRoot({ useValue: { host: '' } })],
+      }).compile(),
+    ).rejects.toThrow('Invalid connection options');
+  });
+
   describe('injection in a consumer module', () => {
     @Injectable()
     class Consumer {
